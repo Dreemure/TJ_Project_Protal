@@ -1,0 +1,16 @@
+{
+  "include": ["./typed-router.d.ts"],
+  "strict": true,
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    },
+    {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.vitest.json"
+    }
+  ]
+}
