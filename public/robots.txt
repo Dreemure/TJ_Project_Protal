@@ -1,0 +1,18 @@
+User-agent: *
+# 公开内容页（默认允许，无需额外 Allow）
+# 首页、课程详情 /course/:id、问答详情 /ask/:id、优惠券公开页 /main/coupon、帮助页 /help 等
+
+# ===== 禁止抓取的私有 / 功能页 =====
+Disallow: /login
+Disallow: /register
+Disallow: /cart
+Disallow: /pay/
+Disallow: /learn
+Disallow: /ask/create
+Disallow: /personal/
+Disallow: /user/
+Disallow: /settings/
+Disallow: /404
+
+# ===== 站点地图 =====
+Sitemap: https://你的域名/sitemap.xml

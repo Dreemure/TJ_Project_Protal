@@ -14,7 +14,15 @@ useHead({
 </script>
 
 <template>
-  <div id="index"></div>
+  <div id="index">
+    <header></header>
+
+    <main>
+      <router-view></router-view>
+    </main>
+
+    <footer></footer>
+  </div>
 </template>
 
 <style lang="scss" scoped></style>

@@ -38,6 +38,98 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/ask': RouteRecordInfo<
+      '/ask',
+      '/ask',
+      Record<never, never>,
+      Record<never, never>,
+      | '/ask/'
+      | '/ask/askDetails'
+    >,
+    '/ask/': RouteRecordInfo<
+      '/ask/',
+      '/ask',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/ask/askDetails': RouteRecordInfo<
+      '/ask/askDetails',
+      '/ask/askDetails',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/classDetails': RouteRecordInfo<
+      '/classDetails',
+      '/classDetails',
+      Record<never, never>,
+      Record<never, never>,
+      | '/classDetails/'
+    >,
+    '/classDetails/': RouteRecordInfo<
+      '/classDetails/',
+      '/classDetails',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/classList': RouteRecordInfo<
+      '/classList',
+      '/classList',
+      Record<never, never>,
+      Record<never, never>,
+      | '/classList/'
+    >,
+    '/classList/': RouteRecordInfo<
+      '/classList/',
+      '/classList',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/classSearch': RouteRecordInfo<
+      '/classSearch',
+      '/classSearch',
+      Record<never, never>,
+      Record<never, never>,
+      | '/classSearch/'
+    >,
+    '/classSearch/': RouteRecordInfo<
+      '/classSearch/',
+      '/classSearch',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/learning': RouteRecordInfo<
+      '/learning',
+      '/learning',
+      Record<never, never>,
+      Record<never, never>,
+      | '/learning/'
+    >,
+    '/learning/': RouteRecordInfo<
+      '/learning/',
+      '/learning',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/login': RouteRecordInfo<
+      '/login',
+      '/login',
+      Record<never, never>,
+      Record<never, never>,
+      | '/login/'
+    >,
+    '/login/': RouteRecordInfo<
+      '/login/',
+      '/login',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
   }
 
   /**
@@ -54,6 +146,117 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/ask.vue': {
+      routes:
+        | '/ask'
+        | '/ask/'
+        | '/ask/askDetails'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/ask/index.vue': {
+      routes:
+        | '/ask/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/ask/askDetails.vue': {
+      routes:
+        | '/ask/askDetails'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/classDetails.vue': {
+      routes:
+        | '/classDetails'
+        | '/classDetails/'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/classDetails/index.vue': {
+      routes:
+        | '/classDetails/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/classList.vue': {
+      routes:
+        | '/classList'
+        | '/classList/'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/classList/index.vue': {
+      routes:
+        | '/classList/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/classSearch.vue': {
+      routes:
+        | '/classSearch'
+        | '/classSearch/'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/classSearch/index.vue': {
+      routes:
+        | '/classSearch/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/learning.vue': {
+      routes:
+        | '/learning'
+        | '/learning/'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/learning/index.vue': {
+      routes:
+        | '/learning/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/login.vue': {
+      routes:
+        | '/login'
+        | '/login/'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/login/index.vue': {
+      routes:
+        | '/login/'
       views:
         | never
       pathParamNames:
