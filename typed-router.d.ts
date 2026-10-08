@@ -130,6 +130,190 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/main': RouteRecordInfo<
+      '/main',
+      '/main',
+      Record<never, never>,
+      Record<never, never>,
+      | '/main/'
+      | '/main/coupon'
+    >,
+    '/main/': RouteRecordInfo<
+      '/main/',
+      '/main',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/main/coupon': RouteRecordInfo<
+      '/main/coupon',
+      '/main/coupon',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/pay': RouteRecordInfo<
+      '/pay',
+      '/pay',
+      Record<never, never>,
+      Record<never, never>,
+      | '/pay/carts'
+      | '/pay/payment'
+      | '/pay/settlement'
+      | '/pay/success'
+    >,
+    '/pay/carts': RouteRecordInfo<
+      '/pay/carts',
+      '/pay/carts',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/pay/payment': RouteRecordInfo<
+      '/pay/payment',
+      '/pay/payment',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/pay/settlement': RouteRecordInfo<
+      '/pay/settlement',
+      '/pay/settlement',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/pay/success': RouteRecordInfo<
+      '/pay/success',
+      '/pay/success',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal': RouteRecordInfo<
+      '/personal',
+      '/personal',
+      Record<never, never>,
+      Record<never, never>,
+      | '/personal/myClass'
+      | '/personal/myCollect'
+      | '/personal/myCoupon'
+      | '/personal/myCouponExplain'
+      | '/personal/myExam'
+      | '/personal/myExamDetails'
+      | '/personal/myIntegral'
+      | '/personal/myIntegralRanking'
+      | '/personal/myMessage'
+      | '/personal/myOrder'
+      | '/personal/myOrderDetails'
+      | '/personal/mySet'
+    >,
+    '/personal/myClass': RouteRecordInfo<
+      '/personal/myClass',
+      '/personal/myClass',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myCollect': RouteRecordInfo<
+      '/personal/myCollect',
+      '/personal/myCollect',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myCoupon': RouteRecordInfo<
+      '/personal/myCoupon',
+      '/personal/myCoupon',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myCouponExplain': RouteRecordInfo<
+      '/personal/myCouponExplain',
+      '/personal/myCouponExplain',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myExam': RouteRecordInfo<
+      '/personal/myExam',
+      '/personal/myExam',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myExamDetails': RouteRecordInfo<
+      '/personal/myExamDetails',
+      '/personal/myExamDetails',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myIntegral': RouteRecordInfo<
+      '/personal/myIntegral',
+      '/personal/myIntegral',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myIntegralRanking': RouteRecordInfo<
+      '/personal/myIntegralRanking',
+      '/personal/myIntegralRanking',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myMessage': RouteRecordInfo<
+      '/personal/myMessage',
+      '/personal/myMessage',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myOrder': RouteRecordInfo<
+      '/personal/myOrder',
+      '/personal/myOrder',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/myOrderDetails': RouteRecordInfo<
+      '/personal/myOrderDetails',
+      '/personal/myOrderDetails',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/personal/mySet': RouteRecordInfo<
+      '/personal/mySet',
+      '/personal/mySet',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/result': RouteRecordInfo<
+      '/result',
+      '/result',
+      Record<never, never>,
+      Record<never, never>,
+      | '/result/404'
+      | '/result/success'
+    >,
+    '/result/404': RouteRecordInfo<
+      '/result/404',
+      '/result/404',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/result/success': RouteRecordInfo<
+      '/result/success',
+      '/result/success',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
   }
 
   /**
@@ -257,6 +441,218 @@ declare module 'vue-router/auto-routes' {
     'src/pages/login/index.vue': {
       routes:
         | '/login/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/main.vue': {
+      routes:
+        | '/main'
+        | '/main/'
+        | '/main/coupon'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/main/index.vue': {
+      routes:
+        | '/main/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/main/coupon.vue': {
+      routes:
+        | '/main/coupon'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/pay.vue': {
+      routes:
+        | '/pay'
+        | '/pay/carts'
+        | '/pay/payment'
+        | '/pay/settlement'
+        | '/pay/success'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/pay/carts.vue': {
+      routes:
+        | '/pay/carts'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/pay/payment.vue': {
+      routes:
+        | '/pay/payment'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/pay/settlement.vue': {
+      routes:
+        | '/pay/settlement'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/pay/success.vue': {
+      routes:
+        | '/pay/success'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal.vue': {
+      routes:
+        | '/personal'
+        | '/personal/myClass'
+        | '/personal/myCollect'
+        | '/personal/myCoupon'
+        | '/personal/myCouponExplain'
+        | '/personal/myExam'
+        | '/personal/myExamDetails'
+        | '/personal/myIntegral'
+        | '/personal/myIntegralRanking'
+        | '/personal/myMessage'
+        | '/personal/myOrder'
+        | '/personal/myOrderDetails'
+        | '/personal/mySet'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myClass.vue': {
+      routes:
+        | '/personal/myClass'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myCollect.vue': {
+      routes:
+        | '/personal/myCollect'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myCoupon.vue': {
+      routes:
+        | '/personal/myCoupon'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myCouponExplain.vue': {
+      routes:
+        | '/personal/myCouponExplain'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myExam.vue': {
+      routes:
+        | '/personal/myExam'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myExamDetails.vue': {
+      routes:
+        | '/personal/myExamDetails'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myIntegral.vue': {
+      routes:
+        | '/personal/myIntegral'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myIntegralRanking.vue': {
+      routes:
+        | '/personal/myIntegralRanking'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myMessage.vue': {
+      routes:
+        | '/personal/myMessage'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myOrder.vue': {
+      routes:
+        | '/personal/myOrder'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/myOrderDetails.vue': {
+      routes:
+        | '/personal/myOrderDetails'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/personal/mySet.vue': {
+      routes:
+        | '/personal/mySet'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/result.vue': {
+      routes:
+        | '/result'
+        | '/result/404'
+        | '/result/success'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/result/404.vue': {
+      routes:
+        | '/result/404'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/result/success.vue': {
+      routes:
+        | '/result/success'
       views:
         | never
       pathParamNames:
