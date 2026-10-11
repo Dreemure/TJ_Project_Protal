@@ -1,31 +1,33 @@
 <!doctype html>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-cn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+    ===== 静态兜底 SEO =====
+    运行后会由 unhead（src/config/seo.ts + usePageSeo）按路由覆盖这里的 title/description。
+    保留静态值是为了让不执行 JS 的抓取器也能拿到有效摘要，避免首屏出现空标题。
+    注意：这里只保留一份 <title>，且不要再加 keywords（现代搜索引擎已忽略）。
+  -->
+    <title>天机学堂 - 在线IT职业教育 | 黑马程序员旗下品牌</title>
+    <meta
+      name="description"
+      content="天机学堂是黑马程序员旗下的在线IT教育平台，专注Java、前端、Python、大数据、人工智能等热门技术培训，实战驱动，名师指导，助力高薪就业。"
+    />
+    <meta name="robots" content="index, follow" />
 
-  <!-- ===== 核心 SEO ===== -->
-  <title>天机学堂 - 在线职业教育 | 黑马程序员旗下IT培训平台</title>
-  <meta name="description"
-    content="天机学堂是黑马程序员旗下的在线职业教育平台，专注于Java、前端、Python、大数据、人工智能等IT技能培训。提供实战项目、名师授课、就业服务，助力学员高薪就业。" />
-  <meta name="keywords" content="天机学堂,黑马程序员,在线教育,IT培训,Java培训,前端培训,Python培训,大数据培训,人工智能培训,职业教育,程序员培训" />
-  <!-- <link rel="canonical" href="https://tjxt-user.itheima.net/" /> -->
+    <!-- ===== 浏览器 / 移动端基础 ===== -->
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#0066b3" />
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
 
-  <!-- ===== 浏览器 / 移动端基础 ===== -->
-  <meta name="format-detection" content="telephone=no" />
-  <meta name="theme-color" content="#0066b3" />
-  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <!-- ===== Favicon ===== -->
+    <link rel="icon" href="/favicon.ico" />
+  </head>
 
-  <!-- ===== Favicon ===== -->
-  <link rel="icon" href="/favicon.ico" />
-
-  <title>天机学堂 - 在线职业教育 | 黑马程序员旗下IT培训平台</title>
-</head>
-
-<body>
-  <div id="app"></div>
-  <script type="module" src="/src/main.ts"></script>
-</body>
-
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

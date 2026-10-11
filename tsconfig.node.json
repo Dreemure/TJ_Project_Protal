@@ -6,7 +6,11 @@
     "vitest.config.*",
     "cypress.config.*",
     "playwright.config.*",
-    "eslint.config.*"
+    "eslint.config.*",
+    "postcss.config.*",
+    "uno.config.*",
+    "*.d.ts",
+    "scripts/**/*"
   ],
   "compilerOptions": {
     // Most tools use transpilation instead of Node.js's native type-stripping.
@@ -17,8 +21,11 @@
     // Include Node.js types and avoid accidentally including other `@types/*` packages.
     "types": ["node"],
 
-    // Disable emitting output during `vue-tsc --build`, which is used for type-checking only.
+    // Disable emitting output; this project is only used for type-checking.
     "noEmit": true,
+
+    // `scripts/**` 里用到了 String.prototype.replaceAll 等 ES2021+ API
+    "lib": ["ES2022"],
 
     // `vue-tsc --build` produces a .tsbuildinfo file for incremental type-checking.
     // Specified here to keep it out of the root directory.

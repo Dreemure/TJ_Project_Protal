@@ -8,8 +8,9 @@
 
   "compilerOptions": {
     // Vitest runs in a different environment than the application code.
-    // Adjust lib and types accordingly.
-    "lib": [],
+    // 测试跑在 jsdom 里，同时要用到 ES2022 的 Array.prototype.at 等 API，
+    // 所以 lib 不能留空（留空会把默认库全部去掉，导致 .at() 报 TS2550）。
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "jsdom"],
 
     // `vue-tsc --build` produces a .tsbuildinfo file for incremental type-checking.

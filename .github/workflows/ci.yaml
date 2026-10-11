@@ -1,0 +1,129 @@
+# 持续集成：格式 / Lint / 类型检查 → 单测 → 构建
+#
+# 说明：
+#   - 本仓库使用 Vite+（`vp`）统一工具链，格式 + Lint + 类型检查由 `vp check` 一次完成。
+#   - `VITE_SITE_URL` 用于生成 canonical / og:url / JSON-LD 与 robots.txt、sitemap.xml。
+#     在仓库 Settings → Secrets and variables → Actions → Variables 里配置 `VITE_SITE_URL`；
+#     未配置时构建仍会成功，只是不会生成 sitemap.xml，robots.txt 里也不会有 Sitemap 行。
+#   - 老项目目录 `tj-protal/` 只作为迁移参考，已在 lint / fmt 的 ignorePatterns 中排除。
+
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支连续推送时取消上一次未完成的运行
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 与 package.json 的 engines / devEngines 保持一致
+  NODE_VERSION: '24'
+  PNPM_VERSION: '12.10.1'
+
+jobs:
+  quality:
+    name: 代码质量（格式 / Lint / 类型）
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # `vp check` = 格式检查 + Lint + 类型检查（等价于本地提交前跑的那套）
+      - name: 格式 / Lint / 类型检查
+        run: pnpm run check
+
+  test:
+    name: 单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 运行单元测试
+        run: pnpm run test:unit -- --run
+
+  build:
+    name: 生产构建
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建
+        run: pnpm run build-only
+        env:
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+
+      - name: 校验 SEO 产物
+        run: |
+          set -e
+          test -f dist/index.html || { echo "缺少 dist/index.html"; exit 1; }
+          test -f dist/robots.txt || { echo "缺少 dist/robots.txt"; exit 1; }
+          echo "--- dist 产物 ---"
+          ls -la dist
+          echo "--- robots.txt ---"
+          cat dist/robots.txt
+          if [ -n "$VITE_SITE_URL" ]; then
+            test -f dist/sitemap.xml || { echo "配置了 VITE_SITE_URL 却没有生成 dist/sitemap.xml"; exit 1; }
+            echo "--- sitemap.xml ---"
+            cat dist/sitemap.xml
+          else
+            echo "未配置 VITE_SITE_URL，跳过 sitemap.xml 校验"
+          fi
+        env:
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,443 @@
+<script setup lang="ts">
+/**
+ * 页面头部组件（迁移自 tj-protal/src/components/Header.vue）
+ *
+ * 桌面：logo | 分类下拉 | 搜索 | 购物车 | 学习中心 | 用户
+ * 移动：logo | 汉堡菜单（抽屉里放搜索与导航）
+ *
+ * 请求 / 布尔状态按需交给 vue-hooks-plus（见迁移规范第 11 节）：
+ * 三个下拉开关用 useBoolean，两份「取来渲染」的头部数据（课程分类、我正在学习）用 useRequest；
+ * 用户信息属于「登录后按 token 换一次」的条件请求，结果只写 store，直接调接口即可。
+ */
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useBoolean, useRequest } from 'vue-hooks-plus'
+
+import Drawer from 'primevue/drawer'
+import InputText from 'primevue/inputtext'
+
+import { getClassCategorys, getMyLearning } from '@/api/class'
+import type { LearningLessonVO } from '@/api/class'
+import { unwrapData } from '@/api/types'
+import type { Id } from '@/api/types'
+import { getUserInfo, userLogout } from '@/api/user'
+import defaultAvatar from '@/assets/icon.jpeg'
+import ClassCategory from '@/components/ClassCategory.vue'
+import type { CategoryNode } from '@/components/types'
+import { useDataCacheStore } from '@/stores/dataCache'
+import { useUserStore } from '@/stores/user'
+import { getToast } from '@/utils/primevue-feedback'
+
+const router = useRouter()
+const route = useRoute()
+const userStore = useUserStore()
+const dataCache = useDataCacheStore()
+
+/** 学习中心悬浮卡片的数据 */
+interface LearningSummary {
+  /** 在学课程总数 */
+  count: number
+  /** 课程 id（雪花号是字符串，所以是 Id；跳转时 String() 拼 query 即可） */
+  courseId?: Id
+  courseName?: string
+  latestSectionName?: string
+  /** 学习进度百分比（0~100） */
+  percent: number
+}
+
+/** 学习中心数据的兜底值：请求失败 / 退出登录时用它 */
+const EMPTY_LEARNING: LearningSummary = { count: 0, percent: 0 }
+
+const input = ref('')
+/** 分类下拉是否展开 */
+const [isShow, { setTrue: showCategoryPanel, setFalse: hideCategoryPanel }] = useBoolean(false)
+/** 学习中心是否展开 */
+const [learningShow, { setTrue: showLearning, setFalse: hideLearning }] = useBoolean(false)
+/**
+ * 移动端抽屉。
+ *
+ * `useBoolean` 返回的是 `Readonly<Ref<boolean>>`，不能用于 `v-model`，
+ * 所以 Drawer 改成 `:visible` + `@update:visible`（行为与 v-model 完全一致）。
+ */
+const [mobileOpen, { setTrue: showMobile, setFalse: hideMobile, set: setMobileOpen }] =
+  useBoolean(false)
+
+const avatarUrl = ref(defaultAvatar)
+
+const isLoggedIn = computed(() => userStore.isLogin())
+const displayName = computed(() => userStore.userInfo.name || userStore.userInfo.username || '同学')
+
+/** 老项目在首页与登录页不展示分类入口 */
+const showCategory = computed(() => route.path !== '/main' && route.path !== '/login')
+
+/**
+ * 拉取用户信息：store 里有就直接用，没有就按 token 换一次。
+ *
+ * 这是「登录后按 token 换一次用户信息」的一次性条件请求：结果只写 store 与头像，
+ * 请求自身的 data 没有任何模板 / computed 读它，不涉及 loading、重取，所以直接用接口调用，
+ * 不套 `useRequest`。老项目只在 onBeforeMount 里换一次，登录态变化不重拉。
+ */
+const loadUser = async (): Promise<void> => {
+  // 未登录、或 store 里已经有用户信息时都不发请求（老代码里的两个提前 return）
+  if (!userStore.isLogin() || userStore.userInfo.id) return
+
+  try {
+    const info = unwrapData(await getUserInfo())
+    if (!info) return
+    userStore.setUserInfo(info)
+    // 头像是 `icon`（`UserDetailVO`），不是老前端的 `avatar`
+    avatarUrl.value = info.icon || defaultAvatar
+  } catch {
+    // 拦截器已统一提示，这里保持静默，避免首屏就弹错误
+  }
+}
+
+/**
+ * 拉取课程分类：优先用 dataCache 里缓存的，避免每次进页面都请求。
+ * 命中缓存时不发请求（老代码 `cached.length > 0` 就 return 的分支）。
+ */
+const categoryRequest = useRequest(() => getClassCategorys(), {
+  // 同上：带 onSuccess 时必须包一层箭头函数，否则 data 会退化成 `{}`
+  formatResult: (res) => unwrapData(res),
+  manual: true,
+  onSuccess: (list) => {
+    // CourseCategory 与 CategoryNode 结构一致（都带 children），可直接赋值
+    dataCache.setCourseClassDataes(list ?? [])
+  },
+  onError: () => {
+    // 拦截器已统一提示；分类拿不到时头部下拉走空状态
+    categoryRequest.mutate(undefined)
+  },
+})
+const { run: loadCategorys } = categoryRequest
+/** 课程分类：缓存优先，其次用刚请求回来的数据；data 首屏是 undefined，沿用空数组兜底 */
+const courseClass = computed<CategoryNode[]>(
+  () => categoryRequest.data.value ?? dataCache.courseClassDataes,
+)
+
+/**
+ * 拉取「我正在学习」。
+ *
+ * 接口返回的是**单个对象**（`LearningLessonVO`，没有在学课程时字段为空），
+ * 不是数组 —— 老项目按数组写、由页面再兼容，这里直接按契约收敛成 LearningSummary。
+ *
+ * `ready` 绑定登录态：登录后 ready 由 false 变 true，hook 会自动补发请求，
+ * 等价老代码里 `watch(isLoggedIn)` 的那次补拉（未登录时一次都不发）。
+ */
+const learningRequest = useRequest(() => getMyLearning(), {
+  formatResult: (res) => normalizeLearning(unwrapData(res)),
+  ready: computed(() => userStore.isLogin()),
+  onError: () => {
+    // 拦截器已统一提示；失败时回到「0 门课程」的兜底
+    learningRequest.mutate(undefined)
+  },
+})
+/** 学习中心数据；data 首屏是 undefined，沿用空对象兜底 */
+const learning = computed<LearningSummary>(() => learningRequest.data.value ?? EMPTY_LEARNING)
+
+// 老项目在 onBeforeMount 里拉这三份数据；这里只保留「什么时候发」：
+// store 里已有用户信息就直接用头像，分类命中缓存就不请求
+//（学习数据由上面 learningRequest 的 ready 自动管）。
+if (userStore.userInfo.id) {
+  avatarUrl.value = userStore.userInfo.icon || defaultAvatar
+}
+void loadUser()
+if (dataCache.courseClassDataes.length === 0) loadCategorys()
+
+/**
+ * 把接口返回的课表对象收敛成 LearningSummary。
+ *
+ * 后端不返回进度百分比：用 `learnedSections / sections` 现算（与老项目的算法一致）。
+ */
+const normalizeLearning = (raw: LearningLessonVO | undefined): LearningSummary => {
+  if (!raw) return EMPTY_LEARNING
+
+  const sections = raw.sections ?? 0
+  const learned = raw.learnedSections ?? 0
+  return {
+    count: raw.courseAmount ?? 0,
+    courseId: raw.courseId || undefined,
+    courseName: raw.courseName || undefined,
+    latestSectionName: raw.latestSectionName || undefined,
+    percent: sections > 0 ? Math.round((learned * 100) / sections) : 0,
+  }
+}
+
+/** 头像加载失败时回退到默认图 */
+const onAvatarError = (): void => {
+  avatarUrl.value = defaultAvatar
+}
+
+/** 继续学习 */
+const continueLearning = (): void => {
+  if (!learning.value.courseId) return
+  router.push({ path: '/learning', query: { id: String(learning.value.courseId) } })
+}
+
+/** 搜索：空关键词给出提示，否则带 key 跳到搜索页 */
+const searchHandle = (): void => {
+  const keyword = input.value.trim()
+  if (!keyword) {
+    getToast()?.add({
+      severity: 'error',
+      summary: '提示',
+      detail: '请输入搜索关键词！',
+      life: 3000,
+    })
+    return
+  }
+  dataCache.setSearchKey(keyword)
+  hideMobile()
+  router.push({ path: '/classSearch', query: { key: keyword } })
+}
+
+/** 移动端抽屉内跳转后关闭抽屉 */
+const go = (path: string): void => {
+  hideMobile()
+  router.push(path)
+}
+
+/**
+ * 退出登录。
+ *
+ * 必须先调后端 `userLogout()`：后端把 refresh token 放在 **HttpOnly Cookie** 里，
+ * 并在 Redis 里记了它的 JTI。只清本地 store 的话 Cookie 还在，
+ * `utils/request.ts` 的 401 分支会拿这个 Cookie 静默刷新 —— 表现为「退出后又自己登回去了」。
+ * 调用失败也要继续本地登出（网络不通时不能把用户卡在登录态），与 LeftNav 的处理保持一致。
+ */
+const logoutHandle = async (): Promise<void> => {
+  hideMobile()
+  try {
+    await userLogout()
+  } catch {
+    // 拦截器已统一提示；这里只保证本地一定能退出
+  }
+  userStore.logout()
+  // 老代码在这里把 learning 置空；data 清掉后由 learning 的空对象兜底
+  learningRequest.mutate(undefined)
+  void router.push('/login')
+}
+
+// 路由变化时同步搜索框：不在搜索页就清空，在搜索页则回填缓存的关键词
+watch(
+  () => route.path,
+  (path) => {
+    if (path === '/classSearch') {
+      input.value = dataCache.searchKey
+    } else {
+      input.value = ''
+    }
+    // 从其它页面进入时，若 URL 带了 key 也回填
+    const key = route.query.key
+    if (typeof key === 'string' && key) {
+      input.value = key
+    }
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <header class="sticky top-0 z-50 w-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
+    <div class="container flex h-60px items-center gap-20px">
+      <!-- logo -->
+      <router-link to="/main" class="shrink-0">
+        <img src="@/assets/logo.png" alt="天机学堂" class="h-40px w-132px object-contain" />
+      </router-link>
+
+      <!-- 头部分类（桌面端悬浮展开） -->
+      <div
+        v-if="showCategory"
+        class="relative hidden shrink-0 md:block"
+        @mouseenter="showCategoryPanel"
+        @mouseleave="hideCategoryPanel"
+      >
+        <div class="flex cursor-pointer items-center text-14px font-bt2">
+          <i class="iconfont zhy-icon_fenlei_nor mr-5px text-24px" />
+          分类
+        </div>
+        <div v-show="isShow" class="absolute left-0 top-50px z-999">
+          <ClassCategory :data="courseClass" type="float" />
+        </div>
+      </div>
+
+      <!-- 搜索（桌面端） -->
+      <div class="hidden min-w-0 flex-1 justify-center md:flex">
+        <div class="relative w-427px max-w-full">
+          <InputText
+            v-model="input"
+            class="h-40px w-full rounded-8px border-none bg-[#edf0f4] pr-40px text-14px"
+            placeholder="请输入关键字"
+            @keyup.enter="searchHandle"
+          />
+          <i
+            class="pi pi-search absolute right-14px top-1/2 -translate-y-1/2 cursor-pointer text-ink-3 hover:text-main"
+            @click="searchHandle"
+          />
+        </div>
+      </div>
+
+      <!-- 右侧操作区 -->
+      <div class="ml-auto flex shrink-0 items-center gap-16px md:gap-20px">
+        <!-- 购物车 -->
+        <div
+          v-if="isLoggedIn"
+          class="hidden cursor-pointer items-center text-14px font-bt2 md:flex"
+          @click="router.push('/pay/carts')"
+        >
+          <i class="iconfont mr-6px text-24px">&#xe6f3;</i>
+          购物车
+        </div>
+
+        <!-- 学习中心（桌面端悬浮） -->
+        <div
+          v-if="isLoggedIn"
+          class="relative hidden md:block"
+          @mouseenter="showLearning"
+          @mouseleave="hideLearning"
+        >
+          <span
+            class="cursor-pointer py-27px text-14px font-bt2"
+            @click="router.push('/personal/myClass')"
+          >
+            学习中心
+          </span>
+
+          <div
+            v-show="learningShow && learning.count > 0"
+            class="absolute left-[-40px] top-45px z-999 w-330px rounded-8px bg-white shadow-[0_4px_6px_2px_rgba(108,112,118,0.17)]"
+            @mouseenter="showLearning"
+            @mouseleave="hideLearning"
+          >
+            <div class="absolute -top-5px left-[43%] -z-1 h-15px w-15px rotate-45 bg-white" />
+            <div class="flex border-b border-solid border-[#EEEEEE] p-20px leading-40px">
+              <em class="mr-4px text-28px font-600 not-italic text-main">
+                {{ learning.count }}
+              </em>
+              门课程
+            </div>
+            <div v-if="learning.courseId" class="p-13px pt-13px text-14px leading-28px text-ink-3">
+              <div class="fx-sb">
+                <span>正在学习：</span>
+                <div class="flex">
+                  <span
+                    class="bt h-28px leading-28px! px-10px! text-12px!"
+                    @click="continueLearning"
+                  >
+                    继续学习
+                  </span>
+                  <span
+                    class="bt bt-grey1 ml-10px h-28px leading-28px! px-10px! text-12px!"
+                    @click="router.push('/personal/myClass')"
+                  >
+                    全部课程
+                  </span>
+                </div>
+              </div>
+              <div class="truncate text-14px font-600 leading-28px text-ink">
+                {{ learning.courseName }}
+              </div>
+              <div class="fx-sb">
+                <span class="truncate">{{ learning.latestSectionName || '继续上次进度' }}</span>
+                <i class="not-italic text-ink-3">{{ learning.percent }}%</i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 用户信息 / 登录注册 -->
+        <div v-if="isLoggedIn" class="flex items-center">
+          <img
+            :src="avatarUrl"
+            alt=""
+            class="mr-10px h-30px w-30px rounded-full object-cover"
+            @error="onAvatarError"
+          />
+          <div class="max-w-90px truncate text-14px">{{ displayName }}</div>
+        </div>
+        <div v-else class="cursor-pointer text-14px">
+          <span
+            class="font-bt2"
+            @click="router.push({ path: '/login', query: { md: 'register' } })"
+          >
+            注册
+          </span>
+          <span class="px-2px">/</span>
+          <span class="font-bt2" @click="router.push('/login')">登录</span>
+        </div>
+
+        <!-- 移动端汉堡 -->
+        <i class="pi pi-bars cursor-pointer text-20px md:hidden" @click="showMobile" />
+      </div>
+    </div>
+
+    <!-- 移动端抽屉 -->
+    <Drawer :visible="mobileOpen" position="right" class="w-280px!" @update:visible="setMobileOpen">
+      <template #header>
+        <span class="text-16px font-600">菜单</span>
+      </template>
+
+      <div class="relative mb-20px">
+        <InputText
+          v-model="input"
+          class="h-40px w-full rounded-8px border-none bg-[#edf0f4] pr-40px text-14px"
+          placeholder="请输入关键字"
+          @keyup.enter="searchHandle"
+        />
+        <i
+          class="pi pi-search absolute right-14px top-1/2 -translate-y-1/2 cursor-pointer text-ink-3"
+          @click="searchHandle"
+        />
+      </div>
+
+      <ul class="fx-fd-col gap-4px text-14px">
+        <li
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/main')"
+        >
+          首页
+        </li>
+        <li
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/classList')"
+        >
+          全部课程
+        </li>
+        <li
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/classSearch')"
+        >
+          课程搜索
+        </li>
+        <li
+          v-if="isLoggedIn"
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/pay/carts')"
+        >
+          购物车
+        </li>
+        <li
+          v-if="isLoggedIn"
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/personal/myClass')"
+        >
+          学习中心
+        </li>
+        <li
+          v-if="!isLoggedIn"
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/login')"
+        >
+          登录 / 注册
+        </li>
+        <li
+          v-else
+          class="cursor-pointer rounded-4px px-10px py-12px text-danger hover:bg-surface"
+          @click="logoutHandle"
+        >
+          退出登录
+        </li>
+      </ul>
+    </Drawer>
+  </header>
+</template>

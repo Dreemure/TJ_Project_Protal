@@ -1,72 +1,18 @@
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
-}
+/**
+ * 我的优惠券（`/personal/myCoupon`）的数据类型。
+ *
+ * 券本身直接对齐后端 `CouponVO`（金额单位都是分；打折券的 `discountValue` 是 10 倍值）：
+ * 后端不返回规则文案，`rule` 是页面用 `@/api/class` 的 `formatRule` 现算出来的展示字段。
+ */
+import type { CouponVO } from '@/api/class'
 
-// 优惠券
-export interface CouponItem {
-  id: number
-  name: string
-  discountType: number    // 1/3/4 满减，2/5 折扣
-  discountValue: number   // 金额单位：分；折扣为 10 倍值
-  rule: string            // 格式化后的规则文案
-  specific: boolean       // 是否指定课程
-  termDays: number        // 有效天数，0 表示用 termEndTime
-  termEndTime: string     // 到期时间
-  received: boolean       // 是否已领取
-  available: boolean      // 是否可领取
-  status: number          // 1 未使用，2 已使用，3 已过期
-}
+/** 我的优惠券条目：后端 `CouponVO` + 页面现算的 `rule` */
+export type CouponItem = CouponVO & { rule: string }
 
-export interface CouponListResult {
-  list: CouponItem[]
-  total: number
-}
-
-// 分页参数
+/** 状态切换 + 分页参数（后端 `UserCouponQuery`：status 必填，分页是 pageNo / pageSize） */
 export interface PageParams {
+  /** 1 未使用，2 已使用，3 已过期 */
   status: number
   pageNo: number
   pageSize: number
-}
-
-// 兑换优惠券
-export interface ExchangeCouponParams {
-  code: string
-}
-
-// 顶部 tab
-export interface TableBarItem {
-  id: number
-  name: string
-}
-
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
-}
-
-export interface CouponItem {
-  id: number
-  name: string
-  rule: string
-  status: number
-}
-
-export interface CouponListResult {
-  list: CouponItem[]
-  total: number
-}
-
-export interface PageParams {
-  status: number
-  pageNo: number
-  pageSize: number
-}
-
-export interface TableBarItem {
-  id: number
-  name: string
 }

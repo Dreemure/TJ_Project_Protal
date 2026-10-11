@@ -4,14 +4,14 @@
 
 ## 技术栈
 
-| 类型       | 技术                                                        |
-| :--------- | :---------------------------------------------------------- |
-| 前端框架   | Vue 3、TypeScript、Vite                                     |
-| 路由与状态 | Vue Router、Pinia、Pinia Persisted State、dayjs、unhead     |
-| UI 与交互  | PrimeVue、GSAP、VueHooks Plus、scss                         |
-| 网络请求   | Axios、qs、Httptransport                                    |
-| 安全相关   | SHA3、ECDSA、JWT                                            |
-| 工程化     | ESLint、Vitest、Playwright、PostCSS、unocss、github actions |
+| 类型       | 技术                                                                             |
+| :--------- | :------------------------------------------------------------------------------- |
+| 前端框架   | Vue 3、TypeScript、Vite                                                          |
+| 路由与状态 | Vue Router、Pinia、Pinia Persisted State、dayjs、unhead、vite-plugin-vue-layouts |
+| UI 与交互  | PrimeVue、GSAP、VueHooks Plus、scss                                              |
+| 网络请求   | Axios、qs、Httptransport                                                         |
+| 安全相关   | SHA3、ECDSA、JWT                                                                 |
+| 工程化     | ESLint、Vitest、Playwright、PostCSS、unocss、github actions                      |
 
 ## 功能模块
 
@@ -25,35 +25,177 @@
 
 ```txt
 src
-├── assets              # 全局样式与静态资源
-├── pages               # 页面组件
-│   └── index.vue       # 网页前台布局入口
-├── request             # 接口请求封装
-├── router              # 路由配置
+├── api                 # 接口层（按 tj-* 微服务拆分，全量 TS 类型）
+├── assets              # 静态资源（scss / iconfont / 图片 / tcadpter 播放器）
+├── components          # 全局公共组件（Header / Footer / ClassCards …）
+├── composables         # 组合式函数（usePageSeo.ts：页面级 SEO）
+├── config              # 站点配置（seo / proxy / global / style）
+├── pages               # 页面（文件式路由，pages/** 决定路由表）
+│   ├── <页面>/          # 每个页面可带 components/ 与 types/ 子目录
+│   └── layouts/        # 全局布局（Header + router-view + Footer）
+├── router              # 路由组装（build-routes.ts 纯函数 + 守卫）
 ├── stores              # Pinia 状态管理
-├── utils               # 通用工具函数
+├── utils               # 通用工具（request / tool / progress / primevue-feedback）
 ├── App.vue
 └── main.ts
 ```
+
+## 开发约定
+
+完整规范见 [`docs/migration-conventions.md`](docs/migration-conventions.md)，要点：
+
+- **Vue 文件块顺序固定**：`<script setup lang="ts">` → `<template>` → `<style>`（需要才写）。
+- **样式优先 UnoCSS**：老项目 `style/index.scss` 里的原子类已全部改写成 `uno.config.ts` 的 shortcuts（`fx-*` / `bt-*` / `ft-*` / `pd-*` …）；颜色只用语义色名（`main` / `ink` / `surface` / `danger` …）。
+- **没有配置 auto-import**：所有 Vue API 必须显式 `import`。
+- **禁止 `any`**。
+- **移动端**：桌面优先，`md`（768px）以下必须可用；`postcss-pxtorem` 会把 px 转 rem。
+- **接口**：响应拦截器返回整个 `{ code, msg, data }`，取数据用 `res?.data`；错误提示由拦截器统一处理。
+- **优先用 `vue-hooks-plus`**：数据请求用 `useRequest`（配 `formatResult: unwrapData`），布尔状态用 `useBoolean`，防抖用 `useDebounceFn`，定时器用 `useInterval`，防重复提交用 `useLockFn` —— 不要再手写等价的 `ref + try/catch/finally`。详见规范文档第 11 节。
+- 老项目 `tj-protal/` 仅作迁移参考，已在 lint / fmt 的 `ignorePatterns` 中排除。
+
+## 接口与环境
+
+接口地址由 `src/config/proxy.ts` + `import.meta.env.MODE` 决定（`development` / `test` / `product` / `mock`）。
+**后端 `TJ_Project_Api` 未启动时所有请求都会失败**，因此每个页面都做了 loading + 空状态 + 安全默认值的降级处理。
+
+## SEO 架构
+
+每个页面只调用一次 `usePageSeo`，不再直接接触 `useHead` / `useSeoMeta`。
+
+```ts
+import { usePageSeo } from '@/composables/usePageSeo'
+
+// 静态文案
+usePageSeo({ title: '全部课程', canonicalPath: '/classList' })
+
+// 依赖接口数据的页面
+usePageSeo(() => ({
+  title: course.value?.name ?? '课程详情',
+  // 数据没到时不索引，避免把空页面收录成低质结果
+  indexing: 'dynamic',
+  dynamicIndex: Boolean(course.value?.name),
+  // canonical 必须是**真实存在**的路由；详情页没有独立动态路由，
+  // 所以固定指向 /classDetails，课程 id 放在查询参数里
+  canonicalPath: '/classDetails',
+}))
+```
+
+### 职责划分
+
+| 关注点                                                                               | 归属                            |
+| :----------------------------------------------------------------------------------- | :------------------------------ |
+| 站点域名、品牌名、兜底描述、结构化数据构造器                                         | `src/config/seo.ts`             |
+| title 模板、description 兜底、robots 策略、og / twitter 全量输出、canonical、JSON-LD | `src/composables/usePageSeo.ts` |
+| 页面文案与 `title` / `description` / `canonicalPath` / `indexing`                    | 各页面文件                      |
+
+### 标题规范
+
+页面 `title` 只写「页面名」，品牌后缀由 `usePageSeo` 统一补齐：
+
+```
+{页面名} - 天机学堂 | 黑马程序员旗下IT职业教育
+```
+
+少数页面类型后缀不同，用可选的 `titleTemplate` 覆盖（默认值不要动）：
+
+| 页面                       | titleTemplate                                   |
+| :------------------------- | :---------------------------------------------- |
+| 课程详情 `/classDetails`   | `%s - 天机学堂课程 \| 黑马程序员旗下IT职业教育` |
+| 问答详情 `/ask/askDetails` | `%s - 天机学堂问答 \| 黑马程序员旗下IT职业教育` |
+| 搜索结果 `/classSearch`    | `%s - 天机学堂搜索 \| 黑马程序员旗下IT职业教育` |
+| 首页 `/main`               | `%s`（品牌在前，完整标题写在 `title` 里）       |
+
+### 索引策略
+
+| indexing    | 输出 robots                    | 适用页面                                         |
+| :---------- | :----------------------------- | :----------------------------------------------- |
+| `index`     | `index, follow`                | 首页 `/main`、课程列表、课程详情、优惠券         |
+| `noindex`   | `noindex, follow`              | 课程搜索结果页（避免参数页重复内容）             |
+| `protected` | `noindex, nofollow, noarchive` | 登录、支付、个人中心、结果页                     |
+| `dynamic`   | 由 `dynamicIndex` 决定         | 详情类页面（数据未就绪时先不索引，避免低质收录） |
+
+> `googlebot` 只接受 Google 列举的单值指令，**不合法值会被类型系统拦下**。
+> 当前仅在 `protected` 下输出 `googlebot: noarchive`，其余情况不渲染该标签。
+
+> 外围的 `router-view` 外壳（`src/pages/*.vue`，如 `main.vue`、`pay.vue`）**不声明 SEO**：
+> 它们只是路由容器，没有可索引内容，声明了反而会与子页面互相覆盖。
+
+### 配置站点域名
+
+`canonical`、`og:url` 与 JSON-LD 都需要绝对地址，统一从环境变量推导：
+
+```bash
+# .env.local
+VITE_SITE_URL=https://www.your-domain.com
+```
+
+未配置时回退为运行时的 `location.origin`。**生产构建务必显式配置**，
+否则 canonical 会指向错误的域名。参考 `.env.example`。
+
+> 注意：`useSeoMeta` 无法声明 `<link rel="canonical">` 与
+> `<script type="application/ld+json">`，且传入 getter 会被其调用瞬间的解构吞掉。
+> `usePageSeo` 已封装这两个坑，页面侧无需关心。
+
+### robots.txt 与 sitemap.xml
+
+两者由 `scripts/vite-plugin-seo-files.ts` 在**构建期生成**，域名取自 `VITE_SITE_URL`：
+
+- `/robots.txt`：读取 `src/assets/robots.txt` 模板并替换域名占位符。
+  未配置域名时**整行删除** `Sitemap:`，不会输出假域名。
+- `/sitemap.xml`：只收录可索引路由（`/main`、`/classList`、`/classDetails`、`/main/coupon`）。
+  未配置域名时不生成。
+- dev / preview 下通过中间件直接提供，无需先构建。
+
+SEO 图片 `public/og-default.jpg`（1200×630）与 `public/logo.png`（512×512）
+由 `scripts/gen-seo-assets.py` 生成，供 `DEFAULT_OG_IMAGE` / `SITE_LOGO` 引用。
+
+### 历史遗留
+
+根目录的 `base.js` / `components.js` / `others.js` 是 Vue Router 2 时代的集中式路由声明，
+已不参与构建；其中的 `meta`（title / icon / active / current / hidden）已归档为
+`src/router/legacy-route-meta.ts`，可安全删除这三个 js 文件。
 
 ## 常用命令
 
 ```bash
 pnpm install
-pnpm dev
-pnpm build
-pnpm test:unit
-pnpm test:e2e
-pnpm lint
+
+# 开发 / 构建
+pnpm dev            # 开发服务器（vp dev）
+pnpm build          # 类型检查 + 生产构建（并行）
+pnpm build-only     # 只构建
+pnpm preview        # 预览构建产物
+
+# 质量
+pnpm check          # 格式 + Lint + 类型检查（一次跑完，CI 用的就是它）
+pnpm check:fix      # 同上，并自动修复格式与可修复的 lint
+pnpm type-check     # 只做类型检查（app / node / vitest 三个工程）
+pnpm lint           # 只做 Lint
+pnpm format         # 只做格式化
+
+# 测试
+pnpm test:unit      # Vitest（vp test）
+pnpm test:e2e       # Playwright
 ```
+
+> 提交前建议跑 `pnpm check`；仓库已配置 staged hook（`vp check --fix`）。
 
 ## 开发说明
 
-- 前台主布局位于 `src/pages/index.vue`。
-- 前台接口封装位于 `src/request/http/user.ts`。
-- 后台接口封装位于 `src/request/http/admin.ts`。
-- 文件路由类型声明由 `typed-router.d.ts` 生成。
+- 全局布局位于 `src/pages/layouts/index.vue`（Header + router-view + Footer）。
+- 页面按 `src/pages/**` 的文件结构自动生成路由，类型声明由 `typed-router.d.ts` 生成。
+- 路由组装（首页重定向 + 兜底）在 `src/router/build-routes.ts`，是纯函数、有单测覆盖。
+- 路由守卫在 `src/permission.ts`（顶部进度条 + 登录页退出逻辑）。
 
 ## 浏览器适配
 
-项目针对桌面端和移动端分别提供布局样式。桌面端使用整体缩放兼容宽屏设计，移动端在 768px 以下切换为独立的移动导航与自适应 footer。
+桌面端为主形态（设计稿按 1200px 容器）；`768px` 以下切换为移动端形态：
+容器改为流式留白、栅格降为单列、表格改卡片列表、Header 折叠为汉堡菜单 + 抽屉。
+样式全部走 UnoCSS 断点变体（`md:` / `max-md:`），px 由 `postcss-pxtorem` 转 rem。
+
+## 持续集成
+
+`.github/workflows/ci.yaml` 分三个 job：**代码质量**（`vp check`）、**单元测试**、**生产构建**（含 `dist/robots.txt` / `dist/sitemap.xml` 产物校验与 artifact 上传）。
+
+需要在仓库 `Settings → Secrets and variables → Actions → Variables` 配置 `VITE_SITE_URL`（站点根地址），
+否则构建仍会成功，但不会生成 `sitemap.xml`，`robots.txt` 里也不会有 `Sitemap` 行。

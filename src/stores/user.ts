@@ -1,18 +1,91 @@
-import { ref } from "vue";
-import { defineStore } from "pinia";
+import { TOKEN_NAME } from '@/config/global'
+import type { UserInfo as ApiUserInfo } from '@/api/user'
+import { tryRefreshToken } from '@/utils/refreshToken'
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
 
-//语言类型，后续动态增加
-export type Locale = "zh" | "ja";
+/**
+ * 用户信息。
+ *
+ * 直接对齐 `@/api/user` 的 `UserInfo`（= 后端 `UserDetailVO`），
+ * 避免两处字段定义各自漂移。
+ *
+ * ⚠️ 字段名是 **`name` / `icon` / `cellPhone`** ——
+ * 老项目前端用的是 `nickname` / `avatar` / `phone`，但后端 `UserDetailVO` 里没有这几个字段，
+ * 照着老名字取值只会拿到 undefined（这是上一轮迁移里踩过的坑）。
+ *
+ * 用 `Partial` 是因为初始状态是空对象，登录前这些字段都不存在。
+ */
+type UserInfo = Partial<ApiUserInfo>
+
+// 工厂函数：每次返回新对象，避免共享引用被污染
+const createInitUserInfo = (): UserInfo => ({})
 
 export const useUserStore = defineStore(
-  "user",
+  'user',
   () => {
-    const token = ref("null");
-    const language = ref<Locale>("zh");
+    // token 与用户信息，由 persist 插件负责与 sessionStorage 同步
+    const token = ref<string>(sessionStorage.getItem(TOKEN_NAME) || '')
+    const userInfo = ref<UserInfo>(
+      JSON.parse(sessionStorage.getItem('userInfo') || 'null') || createInitUserInfo(),
+    )
 
-    return { token, language };
+    // 记录用户 token
+    const setToken = (newToken: string) => {
+      token.value = newToken
+    }
+
+    // 记录登录时获取的用户信息
+    const setUserInfo = (info: UserInfo) => {
+      userInfo.value = info
+    }
+
+    // 退出登录
+    const logout = () => {
+      token.value = ''
+      userInfo.value = createInitUserInfo()
+    }
+
+    // 只清 token
+    const removeToken = () => {
+      token.value = ''
+    }
+
+    // store 内部判断是否已登录
+    const isLogin = (): boolean => token.value !== ''
+
+    // 未登录时尝试刷新 token
+    const ensureLogin = async (): Promise<boolean> => {
+      if (isLogin()) return true
+      return tryRefreshToken()
+    }
+
+    return {
+      // state
+      token,
+      userInfo,
+
+      // actions
+      setToken,
+      setUserInfo,
+      logout,
+      removeToken,
+      isLogin,
+      ensureLogin,
+    }
   },
   {
-    persist: true,
+    persist: {
+      // 存入 sessionStorage（关闭标签页即失效）；不写则默认 localStorage
+      storage: sessionStorage,
+      // 只持久化这两个字段，其余字段刷新后回默认值
+      // 注意：pinia-plugin-persistedstate v4 把 v3 的 `paths` 改名为 `pick`
+      pick: ['token', 'userInfo'],
+    },
   },
-);
+)
+
+// 在组件外获取 user store 实例
+export function getUserStore() {
+  return useUserStore()
+}

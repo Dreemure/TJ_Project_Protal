@@ -1,69 +1,31 @@
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
-}
+/**
+ * 订单详情（`/personal/myOrderDetails`）的数据类型。
+ *
+ * 直接对齐后端 `OrderVO` / `OrderDetailVO` / `OrderProgressNodeVO` / `RefundApplyVO`：
+ *   - 课程明细里的课程名是 `name`；金额是 `realAmount` / `totalAmount` / `discountAmount`（单位：分）；
+ *   - 进度节点只有 `name` / `time`（没有 id，模板用下标做 key）；
+ *   - 退款按**订单条目 id**（`orderDetailId` = `OrderDetailVO.id`）申请。
+ */
+import type { OrderDetailVO, OrderProgressNodeVO, OrderVO, RefundApplyVO } from '@/api/order'
 
-// 退款状态：1 待审批，2 取消退款，3 同意退款，4 拒绝退款，5 退款成功，6 退款失败
-export type RefundStatus = 1 | 2 | 3 | 4 | 5 | 6
+/** 进度节点（= 后端 `OrderProgressNodeVO`） */
+export type ProgressNode = OrderProgressNodeVO
 
-// 进度节点
-export interface ProgressNode {
-  id: number
-  name: string
-  time: string          // 形如 "2025-01-01 10:00:00"
-}
+/** 订单明细（= 后端 `OrderDetailVO`） */
+export type OrderDetailItem = OrderDetailVO
 
-// 订单中的课程明细
-export interface OrderDetailItem {
-  id: number
-  courseId: number
-  name: string          // 课程名
-  courseName?: string
-  coverUrl: string
-  price: number         // 课程价格，单位：分
-  realPayAmount: number // 实付金额，单位：分
-  canRefund: boolean    // 是否可申请退款
-  refundStatus?: RefundStatus
-}
+/**
+ * 订单详情视图模型。
+ *
+ * 接口本身只返回 `OrderVO`（优惠券文案在 `couponDesc`，多张券用 `/` 拼在一起），
+ * `couponRule` 是页面按 `/` 拆出来的展示数组。
+ */
+export type OrderDetail = OrderVO & { couponRule: string[] }
 
-// 订单详情
-export interface OrderDetail {
-  id: number
-  message: string
-  totalAmount: number       // 订单总价，单位：分
-  discountAmount: number    // 优惠金额，单位：分
-  realAmount: number        // 实付金额，单位：分
-  couponDesc?: string       // 优惠券描述，用 / 分隔
-  couponRule: string[]      // 前端拆分后的规则数组
-  progressNodes: ProgressNode[]
-  details: OrderDetailItem[]
-}
+/** 退款详情（= 后端 `RefundApplyVO`） */
+export type RefundDetails = RefundApplyVO
 
-// 路由参数
+/** 路由参数 */
 export interface OrderDetailQuery {
   id: string
-}
-
-// 申请退款参数
-export interface RefundApplyParams {
-  orderDetailId: number
-  questionDesc: string
-  refundReason: string
-}
-
-// 退款详情
-export interface RefundDetails {
-  id: number
-  orderId: number
-  payChannel?: string       // 支付方式
-  refundOrderNo: string     // 退款流水号
-  refundChannel: string     // 退款方式
-  refundReason: string      // 申请原因
-  orderTime: string         // 下单时间
-  paySuccessTime: string    // 支付时间
-  createTime: string        // 退款申请时间
-  approveTime: string       // 退款审批时间
-  remark: boolean | null    // 审批结果，true 同意，false 拒绝
-  approvalOpinion?: string  // 审批意见
 }

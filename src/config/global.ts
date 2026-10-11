@@ -1,2 +1,2 @@
-export const prefix = '';
-export const TOKEN_NAME = 'token';
+export const prefix = ''
+export const TOKEN_NAME = 'token'

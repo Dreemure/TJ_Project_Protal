@@ -1,143 +1,155 @@
-import axios, {
-  type AxiosError,
-  type AxiosInstance,
-  type InternalAxiosRequestConfig,
-} from 'axios';
-import proxy from '../config/proxy';
-import { router } from '../router';
-import { tryRefreshToken } from './refreshToken';
-import { getToast, getConfirm } from './primevue-feedback';
+import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
+import proxy from '../config/proxy'
+import { tryRefreshToken } from './refreshToken'
+import { getToast, getConfirm } from './primevue-feedback'
+
+/**
+ * 跳转登录页。
+ *
+ * 这里**必须**用动态 import：`@/router` 依赖 `virtual:generated-layouts` 这类虚拟模块，
+ * 如果静态 import，整个 api 层（所有 `@/api/*`）都会被拖着依赖路由，
+ * 于是任何只想引用接口的单元测试都会因为虚拟模块无法解析而直接崩。
+ * 只有真的触发登录失效时才去加载路由，静态依赖链就断开了。
+ */
+async function goLogin(): Promise<void> {
+  const { default: router } = await import('@/router')
+  await router.push('/login')
+}
 
 // ========== 环境 / host ==========
-type ProxyEnv = keyof typeof proxy;
-const env = (import.meta.env.MODE || 'development') as ProxyEnv | 'mock';
-const host =
-  env === 'mock'
-    ? 'https://mock.boxuegu.com/mock/3359'
-    : proxy[env as ProxyEnv].host;
+type ProxyEnv = keyof typeof proxy
+const env = (import.meta.env.MODE || 'development') as ProxyEnv | 'mock'
+const host = env === 'mock' ? 'https://mock.boxuegu.com/mock/3359' : proxy[env as ProxyEnv].host
 
 // ========== 业务状态码 ==========
 const CODE = {
   LOGIN_TIMEOUT: 1000,
   REQUEST_SUCCESS: 200,
   REQUEST_FOBID: 1001,
-} as const;
+} as const
 
-// 后端统一返回结构（按需调整）
-export interface ApiResponse<T = unknown> {
-  code: number;
-  msg?: string;
-  data: T;
-}
+// 后端统一返回结构与解包函数已挪到 `@/api/types`（纯声明，不依赖 axios / router），
+// 这里 re-export 保持老的 import 路径继续可用。
+export type { ApiResponse } from '@/api/types'
+export { unwrapData } from '@/api/types'
 
 // 登录异常弹窗开关
-let isLogin = true;
+let isLogin = true
 
 // ========== 创建实例 ==========
 const instance: AxiosInstance = axios.create({
   baseURL: host,
   timeout: 5000,
-  withCredentials: false,
-});
+  // 必须带上 Cookie：后端把 refresh token 写在 HttpOnly Cookie 里
+  // （见 TJ_Project_Api/docs/authentication.md「refresh token 写入 HttpOnly Cookie」），
+  // 关掉 withCredentials 的话刷新接口拿不到 Cookie，token 一过期就只能重新登录。
+  // 网关 CORS 已开 allow-credentials: true，允许携带凭据。
+  withCredentials: true,
+})
 
 // ========== 请求拦截器 ==========
 instance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const TOKEN = sessionStorage.getItem('token');
-    config.headers.set('Content-Type', 'application/json');
+    const TOKEN = sessionStorage.getItem('token')
+    config.headers.set('Content-Type', 'application/json')
     if (TOKEN) {
-      config.headers.set('authorization', TOKEN);
+      config.headers.set('authorization', TOKEN)
     }
-    return config;
+    return config
   },
-  (error: AxiosError) => Promise.reject(error)
-);
+  (error: AxiosError) => Promise.reject(error),
+)
 
 // ========== 刷新 token 逻辑 ==========
 async function refreshToken(err: AxiosError): Promise<unknown> {
-  const success = await tryRefreshToken();
+  const success = await tryRefreshToken()
 
   if (success) {
     // 刷新成功，重发原请求
-    return instance(err.config as InternalAxiosRequestConfig);
+    return instance(err.config as InternalAxiosRequestConfig)
   }
 
   // 刷新失败 → 提示重新登录
-  const confirm = getConfirm();
+  const confirm = getConfirm()
   confirm?.require({
     message: '请先登录！',
     header: '未登录或登录超时',
     icon: 'pi pi-exclamation-circle',
     acceptLabel: '重新登录',
     rejectLabel: '取消',
-    accept: () => router.push('/login'),
+    accept: () => {
+      void goLogin()
+    },
     reject: () => {},
-  });
+  })
 
-  return Promise.reject(err);
+  return Promise.reject(err)
 }
 
 // ========== 登录超时弹窗 ==========
 function alertLoginMessage(): void {
-  isLogin = false;
-  sessionStorage.removeItem('userInfo');
-  sessionStorage.removeItem('token');
+  isLogin = false
+  sessionStorage.removeItem('userInfo')
+  sessionStorage.removeItem('token')
 
-  const confirm = getConfirm();
+  const confirm = getConfirm()
   confirm?.require({
     message: '您的账号登录超时或在其他机器登录，请重新登录或更换账号登录！',
     header: '登录超时',
     icon: 'pi pi-exclamation-triangle',
     acceptLabel: '重新登录',
     rejectLabel: '继续浏览',
-    accept: () => router.push('/login'),
-    reject: () => router.go(0),
-  });
+    accept: () => {
+      void goLogin()
+    },
+    // 用 location.reload 而不是 router.go(0)：这里不需要路由实例
+    reject: () => window.location.reload(),
+  })
 }
 
 // ========== 响应拦截器 ==========
 instance.interceptors.response.use(
   async (response) => {
-    const { code, msg } = response.data;
+    const { code, msg } = response.data
 
     // 1. 业务成功，直接返回 data
     if (code === CODE.REQUEST_SUCCESS) {
-      return response.data;
+      return response.data
     }
 
     // 2. 未登录（401）
     if (code === 401 && isLogin) {
-      isLogin = false;
-      alertLoginMessage();
+      isLogin = false
+      alertLoginMessage()
     } else {
       // 3. 其它错误码，统一 toast 提示
-      const toast = getToast();
+      const toast = getToast()
       toast?.add({
         severity: 'error',
         summary: '请求失败',
         detail: msg ?? `错误码：${code}`,
         life: 3000,
-      });
+      })
     }
 
-    return response.data;
+    return response.data
   },
   async (err: AxiosError) => {
     if (err.response?.status === 401 && isLogin) {
-      return refreshToken(err);
+      return refreshToken(err)
     }
 
     // 网络层错误也提示一下
-    const toast = getToast();
+    const toast = getToast()
     toast?.add({
       severity: 'error',
       summary: '网络异常',
       detail: err.message ?? '请求失败，请稍后重试',
       life: 3000,
-    });
+    })
 
-    return Promise.reject(err);
-  }
-);
+    return Promise.reject(err)
+  },
+)
 
-export default instance;
+export default instance

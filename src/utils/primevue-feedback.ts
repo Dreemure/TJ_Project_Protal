@@ -50,20 +50,20 @@
  *      });
  */
 
-import type { ToastServiceMethods } from 'primevue/toastservice';
-import type { ConfirmationServiceMethods } from 'primevue/confirmationservice';
+import type { ToastServiceMethods } from 'primevue/toastservice'
+import type { ConfirmationServiceMethods } from 'primevue/confirmationservice'
 
 /**
  * 缓存的 Toast service 实例。
  * 由 main.ts 通过 setFeedbackServices() 注入，初始化前为 null。
  */
-let toastRef: ToastServiceMethods | null = null;
+let toastRef: ToastServiceMethods | null = null
 
 /**
  * 缓存的 Confirm service 实例。
  * 由 main.ts 通过 setFeedbackServices() 注入，初始化前为 null。
  */
-let confirmRef: ConfirmationServiceMethods | null = null;
+let confirmRef: ConfirmationServiceMethods | null = null
 
 /**
  * 注册 Toast / Confirm 服务实例（仅供 main.ts 调用）。
@@ -88,10 +88,10 @@ let confirmRef: ConfirmationServiceMethods | null = null;
  */
 export function setFeedbackServices(
   toast: ToastServiceMethods,
-  confirm: ConfirmationServiceMethods
+  confirm: ConfirmationServiceMethods,
 ): void {
-  toastRef = toast;
-  confirmRef = confirm;
+  toastRef = toast
+  confirmRef = confirm
 }
 
 /**
@@ -103,7 +103,7 @@ export function setFeedbackServices(
  * 建议用可选链调用：`getToast()?.add({ ... })`
  */
 export function getToast(): ToastServiceMethods | null {
-  return toastRef;
+  return toastRef
 }
 
 /**
@@ -114,5 +114,5 @@ export function getToast(): ToastServiceMethods | null {
  * 建议用可选链调用：`getConfirm()?.require({ ... })`
  */
 export function getConfirm(): ConfirmationServiceMethods | null {
-  return confirmRef;
+  return confirmRef
 }

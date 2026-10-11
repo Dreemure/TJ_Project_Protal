@@ -1,16 +1,18 @@
 {
-  "include": ["./typed-router.d.ts"],
-  "strict": true,
-  "files": [],
-  "references": [
-    {
-      "path": "./tsconfig.node.json"
-    },
-    {
-      "path": "./tsconfig.app.json"
-    },
-    {
-      "path": "./tsconfig.vitest.json"
-    }
-  ]
+  // 编辑器 / IDE 用的顶层配置。
+  //
+  // 为什么不是 `files: [] + references`：本项目 `@vue/tsconfig` 默认 `noEmit: true`，
+  // 而 project reference 要求被引用的工程 `composite` 且能 emit，两者冲突会报 TS6310；
+  // 改成 `composite + emitDeclarationOnly` 又会引入一批「声明无法命名」的连锁错误
+  // （TS2883/4023/4058）。所以这里直接继承应用配置，让 IDE 与 CLI 用同一套规则，
+  // `vp run type-check` 则分别对三个子工程做 `--noEmit` 检查。
+  "extends": "./tsconfig.app.json",
+  "include": ["env.d.ts", "typed-router.d.ts", "src/**/*", "src/**/*.vue"],
+  // 清掉从 tsconfig.app.json 继承的 exclude：类型感知的 lint 会读这份配置，
+  // 如果把 __tests__ 排除掉，测试文件就不在 program 里，import 会报 TS2307。
+  "exclude": [],
+  "compilerOptions": {
+    // `strict` 必须放在 compilerOptions 内（放顶层会报 TS6258）
+    "strict": true
+  }
 }

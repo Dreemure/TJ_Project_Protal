@@ -1,33 +1,37 @@
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
+/**
+ * 首页用到的页面级类型。
+ *
+ * 分类树、课程卡片这类跨页面共用的结构统一放在 `@/components/types`，
+ * 这里只声明首页独有的数据形态。
+ *
+ * ⚠️ id 一律用 `Id`（`number | string`）：后端保留 `BrowserCompatible`，
+ * 雪花 id 到前端是字符串、小 id 是数字，不要数值化。
+ */
+import type { Id } from '@/api/types'
+
+/** 兴趣标签（二级分类），`getInterests` 返回的每一项 */
+export interface InterestTag {
+  id: Id
+  name: string
 }
 
-// 课程分类
-export interface CourseCategory {
-  id: number
+/**
+ * 兴趣模块右侧列表里的课程。
+ *
+ * 接口返回 `CourseVO`（字段多且大多可选），这里收敛成页面真正用到的字段，
+ * 模板里就不必到处判空。
+ */
+export interface InterestCourse {
+  id: Id
   name: string
+  /** 讲师封面图，用作左侧大图 */
+  coverUrl?: string
+  /** 讲师头像 */
   icon?: string
-  children?: CourseCategory[]
-}
-
-// 推荐课程卡片（新课推荐 / 精品好课 / 精品新课共用）
-export interface CourseCard {
-  id: number
-  name: string
-  coverUrl: string
-  description?: string
-  price: number          // 单位：分，0 表示免费
-  sections: number
-  sold: number
-  teacher: string
-}
-
-// 兴趣标签（二级分类）
-export type InterestItem = number | string | { id: number; name: string }
-
-// 保存兴趣参数
-export interface SetInterestsParams {
-  interestedIds: string  // 逗号分隔
+  /** 讲师名 */
+  teacher?: string
+  /** 节数 */
+  sections?: number
+  /** 学习人数 */
+  sold?: number
 }

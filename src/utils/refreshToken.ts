@@ -1,30 +1,27 @@
 // oxlint-disable no-unused-vars
-import axios, { type AxiosResponse } from 'axios';
-import proxy from '../config/proxy';
+import { AUTH_API_PREFIX } from '@/api/prefix'
+import axios, { type AxiosResponse } from 'axios'
+import proxy from '../config/proxy'
 
 // ========== 环境 / host ==========
-type ProxyEnv = keyof typeof proxy;
-const env = (import.meta.env.MODE || 'development') as ProxyEnv | 'mock';
-const host =
-  env === 'mock'
-    ? 'https://mock.boxuegu.com/mock/3359'
-    : proxy[env as ProxyEnv].host;
+type ProxyEnv = keyof typeof proxy
+const env = (import.meta.env.MODE || 'development') as ProxyEnv | 'mock'
+const host = env === 'mock' ? 'https://mock.boxuegu.com/mock/3359' : proxy[env as ProxyEnv].host
 
 // ========== 工具：延时 ==========
-const sleep = (delay: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, delay));
+const sleep = (delay: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, delay))
 
 // ========== 刷新 token 状态 ==========
 /** 是否有正在进行的刷新请求 */
-let isRefresh = false;
+let isRefresh = false
 /** 最近一次刷新结果，用于并发请求共享 */
-let success = false;
+let success = false
 
 // 后端刷新接口返回结构
 interface RefreshTokenResponse {
-  code: number;
-  msg?: string;
-  data: string; // 新的 token
+  code: number
+  msg?: string
+  data: string // 新的 token
 }
 
 /**
@@ -37,33 +34,33 @@ export async function tryRefreshToken(): Promise<boolean> {
   // 已有刷新在进行，等待它完成，共享结果
   if (isRefresh) {
     while (isRefresh) {
-      await sleep(10);
+      await sleep(10)
     }
-    return success;
+    return success
   }
 
-  isRefresh = true;
+  isRefresh = true
 
   try {
     const resp: AxiosResponse<RefreshTokenResponse> = await axios.get(
-      `${host}/as/accounts/refresh`,
-      { withCredentials: true }
-    );
+      `${host}/${AUTH_API_PREFIX}/accounts/refresh`,
+      { withCredentials: true },
+    )
 
     if (resp.status === 200 && resp.data.code === 200) {
-      sessionStorage.setItem('token', resp.data.data);
-      success = true;
+      sessionStorage.setItem('token', resp.data.data)
+      success = true
     } else {
-      sessionStorage.removeItem('token');
-      success = false;
+      sessionStorage.removeItem('token')
+      success = false
     }
   } catch (err) {
     // 网络异常 / 请求失败，也视为刷新失败
-    sessionStorage.removeItem('token');
-    success = false;
+    sessionStorage.removeItem('token')
+    success = false
   } finally {
-    isRefresh = false;
+    isRefresh = false
   }
 
-  return success;
+  return success
 }

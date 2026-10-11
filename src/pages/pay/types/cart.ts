@@ -1,45 +1,8 @@
-// types/cart.ts
-export interface CartItem {
-  id: number
-  courseId: number
-  courseName: string
-  coverUrl: string
-  price: number        // 加入时价格，单位：分
-  nowPrice: number     // 当前价格，单位：分
-  expired: boolean     // 是否失效
-}
+// 购物车相关类型。
+//
+// 条目直接对齐后端 `CartVO`：`price` 是加入购物车时的价格、`nowPrice` 是当前价格（可能已降价）、
+// `expired` 表示课程已失效（失效课程不参与结算）。
+import type { CartVO } from '@/api/order'
 
-export interface CouponItem {
-  id: number
-  name: string
-  discountType: number
-  discountValue: number
-  rule: string
-  specific: boolean
-  termDays: number
-  termEndTime: string
-  received: boolean
-  available: boolean
-}
-
-export interface CourseCategory {
-  id: number
-  name: string
-  icon?: string
-}
-
-export interface BannerImage {
-  id: number
-  url: string
-  title?: string
-  link?: string
-}
-
-export interface CourseCard {
-  id: number
-  name: string
-  coverUrl: string
-  description?: string
-  price: number
-  teacherName?: string
-}
+/** 购物车条目（= 后端 `CartVO`） */
+export type CartItem = CartVO

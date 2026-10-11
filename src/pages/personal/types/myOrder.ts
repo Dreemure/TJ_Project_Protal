@@ -1,50 +1,29 @@
-// types/myOrder.ts
+/**
+ * 我的订单（`/personal/myOrder`）的数据类型。
+ *
+ * 直接对齐后端 `OrderPageVO` / `OrderDetailVO`：
+ *   - 订单明细里的课程名是 `name`（不是 `courseName`），条目 id 是 `id`（退款时当 `orderDetailId` 用）；
+ *   - 金额单位都是**分**：`realAmount`（实付）/ `totalAmount`（明细合计）；
+ *   - 分页返回是 `PageDTO<OrderPageVO>`（`{ total, pages, list }`），入参是 `pageNo` / `pageSize`。
+ */
+import type { OrderDetailVO, OrderPageVO, OrderStatus } from '@/api/order'
 
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
-}
+export type { OrderStatus }
 
-// 订单状态：1 待支付，2 已支付，3 已关闭，4 已完成，5 已报名，6 退款
-export type OrderStatus = 1 | 2 | 3 | 4 | 5 | 6
+/** 订单明细（= 后端 `OrderDetailVO`） */
+export type OrderDetail = OrderDetailVO
 
-// 退款状态：1 待审批，2 取消退款，3 同意退款，4 拒绝退款，5 退款成功，6 退款失败
-export type RefundStatus = 1 | 2 | 3 | 4 | 5 | 6
+/** 订单列表项（= 后端 `OrderPageVO`，`details` 已包含课程明细） */
+export type OrderItem = OrderPageVO
 
-// 订单中的课程明细
-export interface OrderDetail {
-  id: number
-  courseId: number
-  courseName: string
-  coverUrl: string
-  price: number          // 单价，单位：分
-  refundStatus?: RefundStatus
-}
-
-// 订单
-export interface OrderItem {
-  id: number
-  createTime: string
-  totalAmount: number    // 订单金额，单位：分
-  realAmount: number     // 实付金额，单位：分
-  status: OrderStatus
-  details: OrderDetail[]
-}
-
-export interface OrderListResult {
-  list: OrderItem[]
-  total: number
-}
-
-// 分页与筛选参数
+/** 订单列表查询参数（状态筛选 + 分页） */
 export interface OrderPageParams {
   status?: OrderStatus
   pageNo: number
   pageSize: number
 }
 
-// 顶部 tab
+/** 顶部 tab */
 export interface TableBarItem {
   id: number
   name: string

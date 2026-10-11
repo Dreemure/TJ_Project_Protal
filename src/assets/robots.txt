@@ -1,18 +1,27 @@
-User-agent: *
-# 公开内容页（默认允许，无需额外 Allow）
-# 首页、课程详情 /course/:id、问答详情 /ask/:id、优惠券公开页 /main/coupon、帮助页 /help 等
+# robots.txt 模板。
+#
+# ⚠️ 本文件不会被直接输出：它由 scripts/vite-plugin-seo-files.ts 在构建期读取，
+#    把下方 Sitemap 行里的域名占位符替换成 VITE_SITE_URL 后输出为 /robots.txt，
+#    并在 dev / preview 下通过中间件提供。
+#    若 VITE_SITE_URL 未配置，Sitemap 行会被整行删除（不会输出假域名）。
+#
+# 路径必须与 typed-router.d.ts 的真实路由一致。
 
-# ===== 禁止抓取的私有 / 功能页 =====
+User-agent: *
+Allow: /
+
+# ===== 不抓取的私有 / 功能页 =====
+# 这些页面本身就是登录后或事务性页面，disallow 可以避免浪费抓取预算。
+# （它们同时通过页面内 robots meta 声明 noindex，属于双保险。）
 Disallow: /login
-Disallow: /register
-Disallow: /cart
 Disallow: /pay/
-Disallow: /learn
-Disallow: /ask/create
 Disallow: /personal/
-Disallow: /user/
-Disallow: /settings/
-Disallow: /404
+Disallow: /result/
+Disallow: /learning
+
+# 说明：/classSearch 与 /ask/askDetails 不在此处 disallow。
+#   搜索页需要 follow 站内链接去发现课程页，靠页面内 noindex 防止被收录；
+#   若在这里 disallow，爬虫就读不到 noindex 指令了。
 
 # ===== 站点地图 =====
-Sitemap: https://你的域名/sitemap.xml
+Sitemap: {{SITE_URL}}/sitemap.xml

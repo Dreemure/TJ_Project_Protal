@@ -1,32 +1,16 @@
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
-}
+/**
+ * 学霸天梯榜（`/personal/myIntegralRanking`）的数据类型。
+ *
+ * 榜单接口返回的是**汇总对象** `PointsBoardVO`（`rank` / `points` / `boardList`），
+ * 条目字段是 `{ points, rank, name }`；赛季下拉是 `PointsBoardSeasonVO[]`。
+ */
+import type { PointsBoardItemVO, PointsBoardSeasonVO, PointsBoardVO } from '@/api/class'
 
-// 榜单条目
-export interface RankItem {
-  userId: number
-  userName: string
-  userIcon?: string
-  points: number
-  rank: number
-}
+/** 榜单条目（= 后端 `PointsBoardItemVO`） */
+export type RankItem = PointsBoardItemVO
 
-export interface RankListResult {
-  list: RankItem[]
-  rank: number          // 当前用户排名
-  points: number        // 当前用户积分
-}
+/** 榜单汇总（= 后端 `PointsBoardVO`） */
+export type RankListResult = PointsBoardVO
 
-export interface SeasonsParams {
-  season: number
-  pageNo: number
-  pageSize: number
-}
-
-// 赛季下拉项
-export interface SeasonOption {
-  id: number
-  name: string
-}
+/** 赛季下拉项（取 `PointsBoardSeasonVO` 里展示需要的两个字段） */
+export type SeasonOption = Pick<PointsBoardSeasonVO, 'id' | 'name'>

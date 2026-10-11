@@ -1,66 +1,23 @@
-export interface ApiResponse<T> {
-  code: number
-  data: T
-  msg?: string
-}
+/**
+ * 我的课程（`/personal/myClass`）的数据类型。
+ *
+ * 直接对齐后端 `LearningLessonVO` / `LearningPlanVO`：
+ *   - 课程封面是 `courseCoverUrl`（不是 `coverUrl`），进度看 `learnedSections` / `sections`（不是百分比）；
+ *   - 计划里的本周进度是 `weekLearnedSections`，总进度是 `learnedSections`（不是 `finished`）。
+ */
+import type { LearningLessonVO, LearningPlanVO } from '@/api/class'
 
-// 最近学习
-export interface LearningItem {
-  id: number
-  courseId: number
-  courseName: string
-  coverUrl: string
-  progress: number
-  lastLearnTime: string
-}
+/** 最近学习的课程（= 后端 `LearningLessonVO`，接口返回单个对象） */
+export type LearningItem = LearningLessonVO
 
-// 学习计划
-export interface PlanItem {
-  id: number
-  courseId: number
-  courseName: string
-  sections: number      // 总节数
-  weekFreq: number      // 每周学习节数
-  finished: number      // 已完成节数
-}
+/** 我的课程（全部课程）条目（= 后端 `LearningLessonVO`） */
+export type MyClassItem = LearningLessonVO
 
-export interface PlanListResult {
-  list: PlanItem[]
-  total: number
-  weekFinished: number   // 本周已完成
-  weekTotalPlan: number  // 本周总计划
-  weekPoints: number     // 本周积分
-}
+/** 学习计划条目（= 后端 `LearningPlanVO`） */
+export type PlanItem = LearningPlanVO
 
-// 我的课程
-export interface MyClassItem {
-  id: number
-  courseId: number
-  courseName: string
-  coverUrl: string
-  sections: number
-  finished: number
-}
-
-export interface MyClassListResult {
-  list: MyClassItem[]
-  total: number
-}
-
-// 分页参数
+/** 分页参数：后端 `PageQuery` 是 `pageNo` / `pageSize` */
 export interface PageParams {
-  page: number
+  pageNo: number
   pageSize: number
-}
-
-// 创建 / 修改计划
-export interface CreatePlanParams {
-  freq: number
-  courseId: number
-}
-
-// 计划弹窗回调
-export interface PlanHandlePayload {
-  data: PlanItem & { course: { id: number } }
-  type: 'add' | 'edit' | 'del'
 }
