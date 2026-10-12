@@ -145,7 +145,12 @@ export function websiteJsonLd() {
       '@type': 'SearchAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: `${absoluteUrl('/classSearch')}?keyword={search_term_string}`,
+        // ⚠️ 查询参数名必须与站内搜索页**实际读取**的一致：搜索页读的是 `key`
+        //（见 Header.vue 的 `router.push({ path: '/classSearch', query: { key } })`
+        // 与 pages/classSearch 的 `readRouteQuery()`）。
+        // 这里曾写成 `keyword=` —— Sitelinks Searchbox 会把用户导到一个**搜不出结果**
+        // 的地址（参数对不上，页面按"无关键词"渲染），而这种错误在页面上完全看不出来。
+        urlTemplate: `${absoluteUrl('/classSearch')}?key={search_term_string}`,
       },
       'query-input': 'required name=search_term_string',
     },

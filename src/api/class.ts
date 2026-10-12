@@ -80,6 +80,28 @@ export interface CourseVO {
 /** 兼容旧名：页面仍在 import `CourseItem`，形状与 `CourseVO` 完全一致 */
 export type CourseItem = CourseVO
 
+/**
+ * 热门搜索词，对应后端 `TrendingItemVO`（tj-search 的 `GET /v2/search/trending`）。
+ *
+ * 字段说明：
+ *   - `rank` 是后端给的排名（从 1 开始），**前端仍按数组顺序渲染**，不自己重算；
+ *   - `hot` / `fresh` 是后端按**绝对阈值**算好的（销量、发布天数），前端不自己判断 ——
+ *     否则"多少算热"这件事会出现两份口径，早晚对不上；
+ *   - `name` 保证是纯文本（后端已剥离 ES 高亮标签），可以安全地渲染与回填进搜索框。
+ */
+export interface TrendingItemVO {
+  /** 排名，从 1 开始 */
+  rank?: number
+  /** 课程 id（雪花号，字符串） */
+  id?: Id
+  /** 搜索关键词（= 课程名，纯文本） */
+  name?: string
+  /** 是否热门（后端按销量阈值判定） */
+  hot?: boolean
+  /** 是否新品（后端按发布时间窗口判定） */
+  fresh?: boolean
+}
+
 /** 课程搜索参数，对应后端 `CoursePageQuery` */
 export interface CoursePageQuery extends PageQuery {
   /** 搜索关键字 */
@@ -111,6 +133,18 @@ export const getClassCategorys = (params?: {
 export const getRecommendClassList = (type: string | number): Promise<ApiResponse<CourseVO[]>> =>
   request({
     url: `${SEARCH_API_PREFIX}/v2/recommend/${type}`,
+    method: 'get',
+  })
+
+/**
+ * 热门搜索词（首页搜索框的复合下拉用）。
+ *
+ * 返回条数与打标阈值由后端 `tj.trending.*` 控制，前端不做二次裁剪 ——
+ * 保持"排序与打标口径只有一处"（见 `TrendingItemVO` 的说明）。
+ */
+export const getTrendingKeywords = (): Promise<ApiResponse<TrendingItemVO[]>> =>
+  request({
+    url: `${SEARCH_API_PREFIX}/v2/search/trending`,
     method: 'get',
   })
 

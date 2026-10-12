@@ -7,14 +7,22 @@
  * 那些都在 `@/locales` 与 `main.ts` 里集中处理（见 `docs/i18n.md`）。
  * 组件自己改 locale 是这类需求最常见的 bug 来源：页面文字切了、日期和分页器还是旧语言。</p>
  *
- * <p>交互上做了两处防抖：</p>
+ * <h3>为什么不用 PrimeVue 的 Select</h3>
+ * <p>头部这一行只有 60px 高，Select 默认高度约 40px，靠一堆 `:deep()` 把它压到 28px 之后
+ * 视觉仍然是个"表单控件"：方角下拉 + 右侧三角，和导航栏里其它文字项（购物车 / 学习中心）
+ * 放一起很突兀。这里自绘一个<b>胶囊按钮 + 悬浮面板</b>：收起时只占一个图标位，
+ * 展开时才显示完整语言名，与导航区其它项的视觉重量对齐。</p>
+ *
+ * <h3>交互要点</h3>
  * <ul>
- *   <li>切换期间置 `loading`，避免连点导致语言包并发加载；</li>
- *   <li>目标语言与当前相同时直接返回，不发多余请求、也不弹提示。</li>
+ *   <li>切换期间置 `switching`，避免连点导致语言包并发加载；</li>
+ *   <li>目标语言与当前相同时直接返回，不发多余请求、也不弹提示；</li>
+ *   <li>当前语言在面板里打勾并禁用点击（"已经选了这个"不该再有反馈）；</li>
+ *   <li>`↑`/`↓` 可以在列表里移动并回车选中，`Esc` 关闭；点击组件外部也会关闭。</li>
  * </ul>
  */
-import Select from 'primevue/select'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useEventListener } from 'vue-hooks-plus'
 
 import { useI18n } from '@/locales'
 import type { Locale } from '@/locales'
@@ -26,16 +34,31 @@ const { t } = useI18n()
 
 /** 切换中：语言包是动态 import 的，切过去要等它到 */
 const switching = ref(false)
+/** 面板是否展开 */
+const open = ref(false)
+/** 键盘高亮下标（-1 表示没有高亮，此时回车不做任何事） */
+const activeIndex = ref(-1)
 
-/** Select 需要的 v-model，读写都走 store，避免组件内维护一份副本导致不同步 */
-const current = computed<Locale>({
-  get: () => langStore.language,
-  set: (value: Locale) => {
-    void change(value)
-  },
-})
+const rootRef = ref<HTMLElement | null>(null)
+
+/**
+ * 收起状态显示的短标签。
+ *
+ * <p>头部是横向空间最紧张的地方，不能把「简体中文」四个字常驻在那儿 ——
+ * 英文环境下更糟（`English` 比中文宽），会把"学习中心"挤到换行。
+ * 所以收起时只显示一个 2 字符的短码，完整语言名放在 `title`/`aria-label` 与展开面板里。</p>
+ */
+const shortLabel = computed(() => (langStore.language === 'zh-CN' ? '中' : 'EN'))
+
+const currentLabel = computed(
+  () => langStore.options.find((it) => it.code === langStore.language)?.label ?? '',
+)
+
+/** 高亮项对应的语言码；用于键盘回车选中 */
+const activeOption = computed<Locale | undefined>(() => langStore.options[activeIndex.value]?.code)
 
 const change = async (next: Locale): Promise<void> => {
+  close()
   if (next === langStore.language || switching.value) {
     return
   }
@@ -54,37 +77,131 @@ const change = async (next: Locale): Promise<void> => {
     switching.value = false
   }
 }
+
+const toggle = (): void => {
+  open.value = !open.value
+  activeIndex.value = open.value
+    ? langStore.options.findIndex((it) => it.code === langStore.language)
+    : -1
+}
+
+const close = (): void => {
+  open.value = false
+  activeIndex.value = -1
+}
+
+/** 键盘导航：`↓`/`↑` 移动高亮，`Enter` 选中，`Esc` 关闭 */
+const onKeydown = (event: KeyboardEvent): void => {
+  if (!open.value) {
+    if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      open.value = true
+      activeIndex.value = langStore.options.findIndex((it) => it.code === langStore.language)
+    }
+    return
+  }
+
+  if (event.key === 'Escape') {
+    close()
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    if (activeOption.value) void change(activeOption.value)
+    return
+  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+
+  event.preventDefault()
+  const total = langStore.options.length
+  if (total === 0) return
+  activeIndex.value =
+    event.key === 'ArrowDown'
+      ? (activeIndex.value + 1) % total
+      : (activeIndex.value - 1 + total) % total
+}
+
+/** 点击组件外部关闭面板 */
+useEventListener('click', (event: MouseEvent) => {
+  const root = rootRef.value
+  if (!root) return
+  if (event.target instanceof Node && !root.contains(event.target)) close()
+})
+
+// 切换完成后确保面板是关的（`change` 里已经关过，这里兜住"选择后 store 回填"的时序）
+watch(
+  () => langStore.language,
+  () => close(),
+)
 </script>
 
 <template>
-  <Select
-    v-model="current"
-    :options="langStore.options"
-    option-label="label"
-    option-value="code"
-    :loading="switching"
-    :aria-label="t('language.label')"
-    class="w-110px text-13px max-md:w-100px"
-  />
+  <div ref="rootRef" class="relative shrink-0">
+    <!-- 收起态：胶囊按钮，只显示图标 + 2 字符短码 -->
+    <button
+      type="button"
+      class="flex h-28px cursor-pointer items-center gap-4px rounded-14px border border-solid px-9px text-12px transition-colors"
+      :class="
+        open
+          ? 'border-main bg-main text-white'
+          : 'border-surface-3 bg-transparent text-ink-2 hover:(border-main text-main)'
+      "
+      :aria-label="t('language.label')"
+      :title="currentLabel"
+      aria-haspopup="listbox"
+      :aria-expanded="open"
+      :disabled="switching"
+      @click="toggle"
+      @keydown="onKeydown"
+    >
+      <i class="pi text-12px" :class="switching ? 'pi-spin pi-spinner' : 'pi-globe'" />
+      <span class="font-500 leading-none">{{ shortLabel }}</span>
+      <i
+        class="pi pi-angle-down text-10px transition-transform duration-200"
+        :class="open ? 'rotate-180' : ''"
+      />
+    </button>
+
+    <!-- 展开态：语言列表 -->
+    <Transition name="lang-panel">
+      <ul
+        v-if="open"
+        role="listbox"
+        class="absolute right-0 top-34px z-999 m-0 w-150px list-none overflow-hidden rounded-8px bg-white p-4px shadow-[0_6px_20px_rgba(0,0,0,0.14)]"
+      >
+        <li
+          v-for="(item, index) in langStore.options"
+          :key="item.code"
+          role="option"
+          :aria-selected="item.code === langStore.language"
+          class="flex cursor-pointer items-center justify-between rounded-6px px-10px py-8px text-13px transition-colors"
+          :class="[
+            item.code === langStore.language ? 'text-main' : 'text-ink',
+            activeIndex === index ? 'bg-[#eaf3ff]' : 'hover:bg-surface',
+          ]"
+          @mouseenter="activeIndex = index"
+          @click="change(item.code)"
+        >
+          <span class="truncate">{{ item.label }}</span>
+          <i v-if="item.code === langStore.language" class="pi pi-check shrink-0 text-11px" />
+        </li>
+      </ul>
+    </Transition>
+  </div>
 </template>
 
 <style scoped>
-/**
- * 头部一行的高度是固定的 60px，PrimeVue Select 默认高度（约 40px）会把整行撑变形。
- * 这里只压尺寸与内边距 —— 颜色、圆角、悬浮态仍由主题（Aura）控制，不覆写。
- */
-:deep(.p-select) {
-  height: 28px;
-  align-items: center;
+/* 面板展开 / 收起：轻微下移 + 淡入 */
+.lang-panel-enter-active,
+.lang-panel-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
 }
 
-:deep(.p-select-label) {
-  padding: 0 6px;
-  line-height: 28px;
-  font-size: 13px;
-}
-
-:deep(.p-select-dropdown) {
-  width: 24px;
+.lang-panel-enter-from,
+.lang-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 </style>

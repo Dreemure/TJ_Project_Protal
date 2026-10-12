@@ -79,6 +79,8 @@ export interface HeaderMessages {
   learningCenter: string
   /** 搜索框占位符 */
   searchPlaceholder: string
+  /** 关键词为空时的提示（老项目写死了「请输入搜索关键词！」，这里纳入 i18n） */
+  searchRequired: string
   /** 登录 */
   login: string
   /** 注册 */
@@ -270,6 +272,41 @@ export interface LoginMessages {
   registerSuccess: string
 }
 
+/**
+ * 搜索（`src/components/HeaderSearch.vue` 的复合下拉，以及搜索页的关键词区）。
+ *
+ * <p>注意与 `header.searchPlaceholder` 的分工：占位符属于「顶部导航」，
+ * 这里放的是下拉面板自身的文案。</p>
+ *
+ * <p><b>徽标文案分长短两套</b>（`badgeHotShort` / `badgeHot`）：
+ * 短文案（中文 1 个字）印在徽标里，长文案放 `title` 做完整解释。
+ * 拆成两个键而不是在模板里截字符串 —— 不同语言没法靠截断得到合适的长度。</p>
+ */
+export interface SearchMessages {
+  /** 搜索历史分组标题 */
+  history: string
+  /** 清空搜索历史 */
+  clearHistory: string
+  /** 历史折叠时的"更多" */
+  more: string
+  /** 历史展开时的"收起" */
+  collapse: string
+  /** 热门搜索分组标题 */
+  trending: string
+  /** 面板里既没有历史也没有热搜时的提示（正常情况下很少出现） */
+  emptyTip: string
+  /** 清空输入框的无障碍标签 */
+  clearInput: string
+  /** 「热」徽标的完整说明（放 title） */
+  badgeHot: string
+  /** 「热」徽标的短文案（印在徽标里，中文 1 个字） */
+  badgeHotShort: string
+  /** 「新」徽标的完整说明（放 title） */
+  badgeNew: string
+  /** 「新」徽标的短文案 */
+  badgeNewShort: string
+}
+
 /** 全部消息的根结构 */
 export interface MessageSchema {
   common: CommonMessages
@@ -279,4 +316,5 @@ export interface MessageSchema {
   main: MainMessages
   classList: ClassListMessages
   login: LoginMessages
+  search: SearchMessages
 }

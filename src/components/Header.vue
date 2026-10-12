@@ -14,7 +14,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useBoolean, useRequest } from 'vue-hooks-plus'
 
 import Drawer from 'primevue/drawer'
-import InputText from 'primevue/inputtext'
 
 import { getClassCategorys, getMyLearning } from '@/api/class'
 import type { LearningLessonVO } from '@/api/class'
@@ -23,6 +22,7 @@ import type { Id } from '@/api/types'
 import { getUserInfo, userLogout } from '@/api/user'
 import defaultAvatar from '@/assets/icon.jpeg'
 import ClassCategory from '@/components/ClassCategory.vue'
+import HeaderSearch from '@/components/HeaderSearch.vue'
 import type { CategoryNode } from '@/components/types'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import { useI18n } from '@/locales'
@@ -54,6 +54,16 @@ interface LearningSummary {
 const EMPTY_LEARNING: LearningSummary = { count: 0, percent: 0 }
 
 const input = ref('')
+/**
+ * 搜索框组件实例。
+ *
+ * <p>桌面端与移动端抽屉里各有一个，共用同一个 `input` 状态：路由变化时要**两个都**回填，
+ * 所以用数组收集，而不是只留一个 ref（抽屉是 `v-if` 渲染的，窄屏下桌面那个根本不存在）。</p>
+ */
+const searchRefs = ref<InstanceType<typeof HeaderSearch>[]>([])
+const setSearchRef = (el: unknown): void => {
+  if (el) searchRefs.value.push(el as InstanceType<typeof HeaderSearch>)
+}
 /** 分类下拉是否展开 */
 const [isShow, { setTrue: showCategoryPanel, setFalse: hideCategoryPanel }] = useBoolean(false)
 /** 学习中心是否展开 */
@@ -74,6 +84,15 @@ const displayName = computed(() => userStore.userInfo.name || userStore.userInfo
 
 /** 老项目在首页与登录页不展示分类入口 */
 const showCategory = computed(() => route.path !== '/main' && route.path !== '/login')
+
+/**
+ * 是否展示搜索的复合下拉（历史记录 + 热门搜索）。
+ *
+ * <p>只有首页开：B 站同样只在首页展开这个面板，别处顶栏搜索都是"直接跳结果页"。
+ * 首页正是最需要"帮用户选词"的地方（用户还没有明确目标），
+ * 而搜索结果页自带筛选区，再叠一层下拉会挡住结果。</p>
+ */
+const searchPanel = computed(() => route.path === '/main')
 
 /**
  * 拉取用户信息：store 里有就直接用，没有就按 token 换一次。
@@ -179,21 +198,24 @@ const continueLearning = (): void => {
   router.push({ path: '/learning', query: { id: String(learning.value.courseId) } })
 }
 
-/** 搜索：空关键词给出提示，否则带 key 跳到搜索页 */
-const searchHandle = (): void => {
-  const keyword = input.value.trim()
-  if (!keyword) {
+/**
+ * 搜索：`HeaderSearch` 已经做过"空关键词直接返回"和去空格，并按候选词 / 输入内容把
+ * 关键词抛上来，这里只负责跳转。
+ */
+const searchHandle = (keyword: string): void => {
+  const trimmed = keyword.trim()
+  if (!trimmed) {
     getToast()?.add({
       severity: 'error',
-      summary: '提示',
-      detail: '请输入搜索关键词！',
+      summary: t('common.tip'),
+      detail: t('header.searchRequired'),
       life: 3000,
     })
     return
   }
-  dataCache.setSearchKey(keyword)
+  dataCache.setSearchKey(trimmed)
   hideMobile()
-  router.push({ path: '/classSearch', query: { key: keyword } })
+  void router.push({ path: '/classSearch', query: { key: trimmed } })
 }
 
 /** 移动端抽屉内跳转后关闭抽屉 */
@@ -266,18 +288,15 @@ watch(
         </div>
       </div>
 
-      <!-- 搜索（桌面端） -->
+      <!-- 搜索（桌面端）：首页带复合下拉，其余页面只做跳转 -->
       <div class="hidden min-w-0 flex-1 justify-center md:flex">
         <div class="relative w-427px max-w-full">
-          <InputText
+          <HeaderSearch
+            :ref="setSearchRef"
             v-model="input"
-            class="h-40px w-full rounded-8px border-none bg-[#edf0f4] pr-40px text-14px"
             :placeholder="t('header.searchPlaceholder')"
-            @keyup.enter="searchHandle"
-          />
-          <i
-            class="pi pi-search absolute right-14px top-1/2 -translate-y-1/2 cursor-pointer text-ink-3 hover:text-main"
-            @click="searchHandle"
+            :panel="searchPanel"
+            @search="searchHandle"
           />
         </div>
       </div>
@@ -385,15 +404,10 @@ watch(
       </template>
 
       <div class="relative mb-20px">
-        <InputText
+        <HeaderSearch
           v-model="input"
-          class="h-40px w-full rounded-8px border-none bg-[#edf0f4] pr-40px text-14px"
           :placeholder="t('header.searchPlaceholder')"
-          @keyup.enter="searchHandle"
-        />
-        <i
-          class="pi pi-search absolute right-14px top-1/2 -translate-y-1/2 cursor-pointer text-ink-3"
-          @click="searchHandle"
+          @search="searchHandle"
         />
       </div>
 
