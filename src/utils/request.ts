@@ -1,5 +1,5 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
-import proxy from '../config/proxy'
+import { getApiHost } from '../config/proxy'
 import { tryRefreshToken } from './refreshToken'
 import { getToast, getConfirm } from './primevue-feedback'
 
@@ -17,9 +17,11 @@ async function goLogin(): Promise<void> {
 }
 
 // ========== 环境 / host ==========
-type ProxyEnv = keyof typeof proxy
-const env = (import.meta.env.MODE || 'development') as ProxyEnv | 'mock'
-const host = env === 'mock' ? 'https://mock.boxuegu.com/mock/3359' : proxy[env as ProxyEnv].host
+// 走 getApiHost() 而不是 `proxy[env].host`：后者在生产构建（MODE=production）下
+// 会因为键名对不上而返回 undefined，**在模块求值阶段就抛异常**，整个应用白屏。
+// getApiHost() 不认识当前 MODE 时会回退到 development 并打警告（mock 模式也已收口在里面）。
+// 细节见 src/config/proxy.ts 的文件头注释。
+const host = getApiHost()
 
 // ========== 业务状态码 ==========
 const CODE = {

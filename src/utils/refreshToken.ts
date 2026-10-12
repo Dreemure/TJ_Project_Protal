@@ -1,12 +1,13 @@
 // oxlint-disable no-unused-vars
 import { AUTH_API_PREFIX } from '@/api/prefix'
 import axios, { type AxiosResponse } from 'axios'
-import proxy from '../config/proxy'
+import { getApiHost } from '../config/proxy'
 
 // ========== 环境 / host ==========
-type ProxyEnv = keyof typeof proxy
-const env = (import.meta.env.MODE || 'development') as ProxyEnv | 'mock'
-const host = env === 'mock' ? 'https://mock.boxuegu.com/mock/3359' : proxy[env as ProxyEnv].host
+// 与 request.ts 同理：不能用 `proxy[env].host` 直接索引 ——
+// 生产构建下 `MODE === 'production'`，键名对不上就会在模块求值阶段抛异常、整个应用白屏。
+// getApiHost() 已把 mock 模式与未知 MODE 的回退都收口在里面。
+const host = getApiHost()
 
 // ========== 工具：延时 ==========
 const sleep = (delay: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, delay))

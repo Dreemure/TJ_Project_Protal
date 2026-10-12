@@ -35,7 +35,7 @@ import { getUserInfo, updatePhone, updateUserInfo } from '@/api/user'
 import avatarPlaceholder from '@/assets/icon_touxiang.png'
 import { usePageSeo } from '@/composables/usePageSeo'
 import TableSwitchBar from '@/components/TableSwitchBar.vue'
-import proxy from '@/config/proxy'
+import { getApiHost } from '@/config/proxy'
 import { useUserStore } from '@/stores/user'
 import { getToast } from '@/utils/primevue-feedback'
 
@@ -160,8 +160,9 @@ const submitPhone = async (): Promise<void> => {
 }
 
 // ---------------- 头像上传 ----------------
-const env = (import.meta.env.MODE || 'development') as keyof typeof proxy
-const uploadUrl = `${proxy[env].host}/ms/files`
+// 用 getApiHost() 而不是 `proxy[env].host`：后者在生产构建下（MODE=production）
+// 会因为键名对不上而返回 undefined，拼出 "undefined/ms/files" 这种静默错误的地址。
+const uploadUrl = `${getApiHost()}/ms/files`
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const [uploading, { setTrue: startUploading, setFalse: stopUploading }] = useBoolean(false)
