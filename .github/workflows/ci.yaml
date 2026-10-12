@@ -1,11 +1,23 @@
-# 持续集成：格式 / Lint / 类型检查 → 单测 → 构建
+# 持续集成：格式 / Lint / 类型 → 单测 → 构建 → E2E → 依赖安全
+#
+# 设计要点（对应现代工程实践，逐条说明「为什么」）：
+#   1. `permissions` 显式降到只读：GitHub 对 `GITHUB_TOKEN` 的默认权限随仓库设置而变，
+#      不写就可能拿到可写的 token。CI 只需要读代码，多余权限是纯粹的供应链风险面。
+#   2. 三个 job 的 setup 收在 `.github/actions/setup` 里，避免复制粘贴导致的不一致。
+#   3. 每个 job 都有 `timeout-minutes`：默认 360 分钟，一个卡死的 job 能白烧 6 小时额度。
+#   4. `concurrency` 取消同分支的旧运行：连续推送时不再排队跑已经过期的提交。
+#   5. `ci-ok` 是**聚合门禁**：分支保护只需要勾这一个 check，
+#      将来加减 job 不用回头改仓库设置（这是大型项目最常见的做法）。
+#   6. 依赖安全做成**独立 job 且不阻断**：`pnpm audit` 会因为上游刚爆出的漏洞而红，
+#      那种红与本次改动无关，阻断合并只会逼人「习惯性重跑」。
 #
 # 说明：
 #   - 本仓库使用 Vite+（`vp`）统一工具链，格式 + Lint + 类型检查由 `vp check` 一次完成。
 #   - `VITE_SITE_URL` 用于生成 canonical / og:url / JSON-LD 与 robots.txt、sitemap.xml。
 #     在仓库 Settings → Secrets and variables → Actions → Variables 里配置 `VITE_SITE_URL`；
 #     未配置时构建仍会成功，只是不会生成 sitemap.xml，robots.txt 里也不会有 Sitemap 行。
-#   - 老项目目录 `tj-protal/` 只作为迁移参考，已在 lint / fmt 的 ignorePatterns 中排除。
+#   - 老项目 `tj-protal/`、后端 `TJ_Project_Api/` 都不在本仓库的版本控制里
+#     （`git ls-files` 里没有它们），所以 PR 不可能只改到它们，不需要 `paths` 过滤。
 
 name: CI
 
@@ -14,6 +26,10 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+
+# 显式最小权限：CI 只读代码，不需要写 issue / 包 / 部署
+permissions:
+  contents: read
 
 # 同一分支连续推送时取消上一次未完成的运行
 concurrency:
@@ -29,23 +45,16 @@ jobs:
   quality:
     name: 代码质量（格式 / Lint / 类型）
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
-
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
+          # 本工作流不推送任何东西，不把 token 留在 .git/config 里
+          persist-credentials: false
 
-      - name: 安装 Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
+      - name: 准备环境
+        uses: ./.github/actions/setup
 
       # `vp check` = 格式检查 + Lint + 类型检查（等价于本地提交前跑的那套）
       - name: 格式 / Lint / 类型检查
@@ -54,47 +63,32 @@ jobs:
   test:
     name: 单元测试
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
-
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
+          persist-credentials: false
 
-      - name: 安装 Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
+      - name: 准备环境
+        uses: ./.github/actions/setup
 
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
-
+      # 显式 `--run`：不依赖 vitest 在 CI 下的自动判断，确保不会进 watch 模式挂住
       - name: 运行单元测试
         run: pnpm run test:unit -- --run
 
   build:
     name: 生产构建
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
-
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
+          persist-credentials: false
 
-      - name: 安装 Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
+      - name: 准备环境
+        uses: ./.github/actions/setup
 
       - name: 构建
         run: pnpm run build-only
@@ -127,3 +121,96 @@ jobs:
           path: dist
           retention-days: 7
           if-no-files-found: error
+
+  e2e:
+    name: 端到端测试（Playwright）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+
+      # 浏览器缓存：不缓存的话每次都要重新下几百 MB，e2e job 会比构建还慢。
+      # key 用 lock 文件的哈希 —— Playwright 版本一变就把浏览器一起换掉。
+      - name: 缓存 Playwright 浏览器
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+
+      # 装 playwright.config.ts 里 `projects` 启用的**全部**浏览器（chromium + firefox + webkit）。
+      # ⚠️ 这里必须和 config 保持一致：只装 chromium 的话 firefox/webkit 两个 project 会直接报
+      #    「Executable doesn't exist」，看起来像测试失败，其实是浏览器没装。
+      #    想加快 CI 就把 config 里的 project 也一起删掉，而不是只改这里。
+      - name: 安装 Playwright 浏览器
+        run: pnpm exec playwright install --with-deps
+
+      # playwright.config 的 webServer 在 CI 下会自己起 `npm run preview`（4173 端口），
+      # 而 preview 需要 dist 存在 —— 所以先构建。
+      - name: 构建（preview 需要 dist）
+        run: pnpm run build-only
+        env:
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+
+      - name: 运行 E2E
+        run: pnpm run test:e2e
+
+      # 失败时把报告传上来，否则只有一行红叉，没法定位
+      - name: 上传 Playwright 报告
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  audit:
+    name: 依赖安全审计
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 不阻断合并：见文件头第 6 条
+    continue-on-error: true
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+
+      # `--audit-level=high`：只对 high / critical 报错，
+      # moderate 及以下在这个规模的项目里噪音远大于价值
+      - name: pnpm audit
+        run: pnpm audit --audit-level=high
+
+  ci-ok:
+    name: CI 全部通过
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # 聚合门禁：任何被 needs 的 job 失败/取消，这个 job 就不会跑，分支保护据此判定。
+    # `if: always()` + 检查 needs 结果，是为了让「上游被取消」也能正确判定为不通过。
+    needs: [quality, test, build, e2e]
+    if: ${{ always() }}
+    steps:
+      - name: 汇总结果
+        run: |
+          echo "quality=${{ needs.quality.result }}"
+          echo "test=${{ needs.test.result }}"
+          echo "build=${{ needs.build.result }}"
+          echo "e2e=${{ needs.e2e.result }}"
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "::error::有 job 失败"
+            exit 1
+          fi
+          if [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "::error::有 job 被取消"
+            exit 1
+          fi
+          echo "全部通过"

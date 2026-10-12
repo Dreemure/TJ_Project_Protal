@@ -23,7 +23,16 @@ export default defineConfig({
     singleQuote: true,
     // 老项目 tj-protal 只作迁移参考，不参与格式化：
     // 它的模板里有不合法的 HTML 实体（如 `&#169 ` 缺分号），会让 fmt 直接中断。
-    ignorePatterns: ['tj-protal/**'],
+    ignorePatterns: [
+      'tj-protal/**',
+      // typed-router.d.ts 是 unplugin-vue-router **自动生成**的（每次 dev/build 都会重写），
+      // 生成出来的排版不受 oxfmt 控制，所以不能对它做格式检查：
+      //   · 本地跑一次 `vp build` 就会把它改成"不合格式"的样子 → `vp check` 立刻失败；
+      //   · CI 的 quality 任务在 build **之前**跑，检查的是仓库里那份 —— 一旦有人提交了
+      //     构建后的版本，CI 就永远是红的（这正是它之前报错的原因）。
+      // 它仍然要留在仓库里（`vue-tsc` 的类型检查依赖它），只是不参与格式化。
+      'typed-router.d.ts',
+    ],
   },
   lint: {
     plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'vue', 'vitest'],

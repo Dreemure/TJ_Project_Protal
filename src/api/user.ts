@@ -214,6 +214,21 @@ export const updateUserInfo = (params: UserFormDTO): Promise<ApiResponse<null>> 
     data: params,
   })
 
+/**
+ * 修改当前登录用户的绑定手机号。
+ *
+ * 对应后端 `PUT /user/v2/users/phone`（`UpdatePhoneDTO`）。
+ *
+ * ⚠️ 后端**当前不校验短信验证码**（短信通道未接通），只校验手机号格式与是否被占用。
+ * 接入短信后这里要多传一个 `code`，与注册/重置密码的流程对齐。
+ */
+export const updatePhone = (cellPhone: string): Promise<ApiResponse<null>> =>
+  request({
+    url: `${USER_API_PREFIX}/v2/users/phone`,
+    method: 'put',
+    data: { cellPhone },
+  })
+
 /** 退出登录（会清掉服务端 refresh token 与 Cookie） */
 export const userLogout = (): Promise<ApiResponse<null>> =>
   request({

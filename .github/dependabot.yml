@@ -1,0 +1,58 @@
+# 依赖自动更新（供应链安全的第一道防线）。
+#
+# 为什么必须有：npm 生态的漏洞通告是**持续**发生的，靠人定期 `pnpm outdated` 迟早会漏。
+# Dependabot 会在有安全更新时自动开 PR，把"要不要升"变成一个显式的决定，
+# 而不是"没人看所以一直不升"。
+#
+# 为什么要分组（groups）：前端项目的补丁版本更新非常频繁，不分组的话一周能开十几个 PR，
+# 最后没人看、全部积压 —— 分组之后一次 PR 就能把一批同类更新一起升完。
+
+version: 2
+
+updates:
+  # ---- 前端依赖 ----
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      # 每周一次：太频繁会淹没 PR 列表，太稀疏又会积压安全更新
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    # 明确只针对默认分支开 PR，避免在功能分支上乱开
+    target-branch: main
+    commit-message:
+      # 统一前缀，方便一眼从 commit 列表里筛出"这是机器开的"
+      prefix: 'chore(deps)'
+      include: scope
+    groups:
+      # 补丁与次版本合并成一个 PR：这批更新风险低、数量大
+      minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+      # 主版本**不分组**：升主版本要逐个 review 破坏性变更，合并成一个 PR 反而危险
+    ignore:
+      # 这几个是"跟随工具链版本"的包，由 Vite+ / 脚手架统一管理，
+      # 单独升级会和 `vp` 的版本约束打架（例如 typescript 跟 vue-tsc、vite 跟 vite-plus）。
+      - dependency-name: vite
+      - dependency-name: vite-plus
+      - dependency-name: typescript
+      - dependency-name: vue-tsc
+
+  # ---- GitHub Actions 自身 ----
+  # 跑在 CI 里的 action 也是依赖：`actions/checkout@v4` 这类被投毒就是供应链事故。
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    target-branch: main
+    commit-message:
+      prefix: 'chore(ci)'
+    groups:
+      actions:
+        patterns: ['*']

@@ -11,6 +11,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, h } from 'vue'
 
 import Layout from '../layouts/index.vue'
+import { i18n } from '../locales'
 
 /**
  * 全局布局的回归测试。
@@ -80,7 +81,9 @@ describe('全局布局', () => {
 
     const wrapper = mount(Layout, {
       global: {
-        plugins: [router, createPinia(), PrimeVue, ToastService, ConfirmationService],
+        // i18n 是必需的：Header / Footer 用 `useI18n()` 取文案，
+        // 不装这个插件会直接抛 "Need to install with app.use()"。
+        plugins: [router, createPinia(), i18n, PrimeVue, ToastService, ConfirmationService],
       },
     })
 

@@ -26,9 +26,13 @@ import Empty from '@/components/Empty.vue'
 import type { CategoryNode, CourseCardData } from '@/components/types'
 import { absoluteUrl, itemListJsonLd } from '@/config/seo'
 import { usePageSeo } from '@/composables/usePageSeo'
+import { useI18n } from '@/locales'
 
 import OpenClass from './components/OpenClass.vue'
 import Swiper from './components/Swiper.vue'
+
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 /** 轮播图：老项目直接用本地切图，不走接口 */
 const imags = ref<string[]>([banner1, banner2, banner3])
@@ -119,7 +123,7 @@ usePageSeo({
       >
         <div v-if="categoryLoading" class="h-388px w-full animate-pulse rounded-8px bg-surface-2" />
         <div v-else-if="classCategorys.length === 0" class="h-388px w-full">
-          <Empty desc="暂无课程分类" />
+          <Empty :desc="t('common.emptyCategory')" />
         </div>
         <ClassCategory v-else :data="classCategorys" />
       </div>
@@ -131,7 +135,7 @@ usePageSeo({
     <div class="bg-white pt-30px">
       <OpenClass
         class="container"
-        title="直播公开课"
+        :title="t('classList.liveOpenClass')"
         :data="freeClassData"
         :loading="recommendLoading"
       />
@@ -141,7 +145,7 @@ usePageSeo({
     <div class="pt-30px">
       <OpenClass
         class="container"
-        title="新课推荐"
+        :title="t('classList.newCourse')"
         :data="newClassData"
         :loading="recommendLoading"
       />
@@ -156,7 +160,7 @@ usePageSeo({
     <div class="bg-white pt-30px">
       <OpenClass
         class="container"
-        title="精品好课"
+        :title="t('classList.bestCourse')"
         :data="goodClassData"
         :loading="recommendLoading"
       />

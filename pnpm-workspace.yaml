@@ -13,6 +13,14 @@ overrides:
   '@vue/shared': 'rc'
   '@vue/compat': 'rc'
   vite@*: 'catalog:'
+  # typescript-native-bridge（TNB）：typescript 的 drop-in 替身，
+  # 保持 classic `typescript` 包的全部 API，但把类型检查器换成 Go 写的 tsgo（TypeScript 7 的内核）。
+  # 为什么要用 override 而不是直接改 devDependencies：
+  #   vue-tsc / typescript-eslint / @vue/typescript-plugin 都是**间接**依赖 typescript，
+  #   只改自己那一行的话，它们仍然会解析到官方包 —— 必须从 workspace 根部统一替换。
+  # ⚠️ 必须写**精确版本**（含 prerelease 的版本号不吃 caret 范围），升级时同步改这里的 catalog 项。
+  # 详见 docs/typescript-native-bridge.md
+  'typescript': 'npm:typescript-native-bridge@6.0.3-bridge.18.tsgo.7.0.2'
 
 peerDependencyRules:
   allowAny:
@@ -23,5 +31,8 @@ peerDependencyRules:
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@0.3.0
   vite-plus: 0.3.0
+  # 与上面的 overrides 保持一致：有包用 `typescript: 'catalog:'` 引用时，
+  # 只改 overrides 会让那些包仍然解析到官方 typescript（TNB 官方文档明确提到这个坑）。
+  typescript: npm:typescript-native-bridge@6.0.3-bridge.18.tsgo.7.0.2
 allowBuilds:
   '@parcel/watcher': true

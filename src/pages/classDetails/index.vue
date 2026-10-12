@@ -41,6 +41,7 @@ import ClassAsk from './components/ClassAsk.vue'
 import ClassCatalogue from './components/ClassCatalogue.vue'
 import LikeCards from './components/LikeCards.vue'
 import Note from './components/Note.vue'
+import type { CourseBaseInfo, CourseTeacher, CourseCatalog } from '@/api/classDetails'
 
 const route = useRoute()
 const router = useRouter()
@@ -81,7 +82,9 @@ const {
   loading: detailLoading,
   mutate: resetDetail,
 } = useRequest(() => getClassDetails(detailsId.value), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<CourseBaseInfo>,
   // 失败时清掉旧数据，回到「加载失败」空状态（错误提示由拦截器统一负责）
   onError: () => resetDetail(() => undefined),
 })
@@ -105,7 +108,9 @@ const {
   loading: teachersLoading,
   mutate: resetTeachers,
 } = useRequest(() => getClassTeachers(detailsId.value), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<CourseTeacher[]>,
   onError: () => resetTeachers(() => undefined),
 })
 
@@ -129,7 +134,9 @@ const {
   loading: chaptersLoading,
   mutate: resetChapters,
 } = useRequest(() => getClassList(detailsId.value), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<CourseCatalog[]>,
   onError: () => resetChapters(() => undefined),
 })
 

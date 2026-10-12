@@ -7,7 +7,8 @@
  * 与老项目的差异（都已确认过原因）：
  *   1. 点赞走 tj-remark 的 `POST /remark/v2/likes`（`bizType='NOTE'`）真实提交，
  *      不再只在本地翻转；列表加载后再用 `getLikedNoteIds` 批量校正一次点赞态。
- *      注意 `likedTimes` 后端尚未接入（恒为 null），所以只渲染点赞态、数量兜底成 0；
+ *      `liked` 与 `likedTimes` 都由后端 `NoteVO` 带出来（点赞数是 remark 的
+ *      `GetLikedTimes` 实时查 SCARD 得到的真实值），点完赞本地同步加减一次；
  *   2. 老项目切换小节时把 pageSize 改成 100，和分页器上的 10 冲突，这里统一成 10。
  */
 import { computed, reactive } from 'vue'
@@ -27,7 +28,7 @@ import {
   unNotesGathers,
 } from '@/api/notes'
 import { sameId, unwrapData } from '@/api/types'
-import type { Id } from '@/api/types'
+import type { ApiResponse, Id } from '@/api/types'
 import anonymityIcon from '@/assets/anonymity.png'
 import AskChapterItems from '@/components/AskChapterItems.vue'
 import Empty from '@/components/Empty.vue'
@@ -35,6 +36,9 @@ import type { ChapterFilterItem } from '@/components/types'
 import type { NoteRecord } from '@/pages/classDetails/types/courseDetail'
 import { useUserStore } from '@/stores/user'
 import { getToast } from '@/utils/primevue-feedback'
+import type { NoteVO } from '@/api/notes'
+import type { PageDTO } from '@/api/types'
+import type { CataSimpleInfoVO } from '@/api/classDetails'
 
 const props = withDefaults(
   defineProps<{
@@ -71,7 +75,9 @@ const [askType, { set: setAskType }] = useToggle<'all' | 'my'>('all')
  * 接口失败时 data 停在 undefined，这里自然只剩「全部」一项。
  */
 const { data: chapterList, mutate: resetChapters } = useRequest(() => getClassChapter(props.id), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<CataSimpleInfoVO[]>,
   onError: () => resetChapters(() => undefined),
 })
 
@@ -100,22 +106,30 @@ const syncLikedState = async (list: NoteRecord[]): Promise<void> => {
   }
 }
 
-/** 笔记列表（后端返回 PageDTO<NoteVO>，接口层已按真实结构声明） */
+/**
+ * 笔记列表（后端返回 PageDTO<NoteVO>，接口层已按真实结构声明）
+ *
+ * 先声明 `resetNotes` 再解构赋值：`onError` 里引用了同一次解构出来的 `mutate`，
+ * 直接解构会让 options → onError → mutate → useRequest 返回类型形成循环推断，
+ * tsgo 会把 data 推成 `{}`。前置声明（参数类型与实参 `() => undefined` 一致）即可打断循环。
+ * `formatResult` 的入参显式标成 `ApiResponse<PageDTO<NoteVO>>`，不要再包一层箭头函数
+ * （`(res) => unwrapData(res)` 会把 `res` 退化成泛型 `SR`）。
+ */
+let resetNotes: (data?: () => undefined) => void = () => {}
 const {
   data: notePageData,
   loading,
   run: loadNotes,
-  mutate: resetNotes,
+  mutate: __resetNotes,
 } = useRequest(() => getAllNotes(params), {
-  // 包一层箭头函数（而不是直接写 `formatResult: unwrapData`）：
-  // 直接引用泛型函数时，只要同时传了 onSuccess，TData 就会退化成 `{}`
-  formatResult: (res) => unwrapData(res),
+  formatResult: (res: ApiResponse<PageDTO<NoteVO>>) => unwrapData(res),
   onSuccess: (page) => {
     void syncLikedState(page?.list ?? [])
   },
   // 失败时清掉旧列表，回到空状态（错误提示由拦截器统一负责）
   onError: () => resetNotes(() => undefined),
 })
+resetNotes = __resetNotes
 
 const noteList = computed<NoteRecord[]>(() => notePageData.value?.list ?? [])
 const total = computed(() => notePageData.value?.total ?? 0)
@@ -179,8 +193,9 @@ const gathersHandle = async (item: NoteRecord): Promise<void> => {
 /**
  * 点赞 / 取消点赞：真实调用 tj-remark 的点赞接口（`bizType='NOTE'`）。
  *
- * 不在本地加减 `likedTimes`：点赞数由后端异步聚合，而且后端目前还没接入该字段
- * （恒为 null，模板兜底成 0），本地加减只会显示一个假数字。
+ * **为什么这里可以本地加减 `likedTimes`**：点赞数由 remark 的 `GetLikedTimes` 实时查
+ * 点赞集合的基数（SCARD）返回 —— 点一下赞，真实值就是 +1，本地同步加减与后端一致。
+ * （早期该字段后端恒为 null，那时本地加减会显示假数字，所以刻意不做；现在前提已经不成立。）
  */
 const likedHandle = async (item: NoteRecord): Promise<void> => {
   const liked = !item.liked
@@ -188,6 +203,9 @@ const likedHandle = async (item: NoteRecord): Promise<void> => {
     const res = await likeNote(item.id, liked)
     if (res?.code === 200) {
       item.liked = liked
+      // 兜底 0 避免 NaN；取消点赞时不允许减到负数
+      const times = item.likedTimes ?? 0
+      item.likedTimes = liked ? times + 1 : Math.max(0, times - 1)
     }
   } catch {
     // 拦截器已统一提示
@@ -205,16 +223,22 @@ const isMine = (item: NoteRecord): boolean =>
 <template>
   <div class="mb-20px bg-white pt-30px">
     <div class="fx-sb mb-20px">
-      <div class="flex items-center">
+      <!--
+        窄屏适配（与同目录 ClassAsk.vue 的筛选栏一致）：
+        `min-w-0` 让 flex 子项可以窄于内容宽（默认 `min-width:auto` 会顶住不缩），
+        `overflow-x-auto` 让空间不够时**横向滚动**而不是撑破父容器，
+        chip 自身 `shrink-0` 防止被压变形；窄屏顺带收一下内边距。
+      -->
+      <div class="flex min-w-0 items-center overflow-x-auto whitespace-nowrap">
         <span
-          class="marg-rt-20 cursor-pointer rounded-20px px-20px py-5px"
+          class="marg-rt-20 shrink-0 cursor-pointer rounded-20px px-20px py-5px max-md:(mr-10 px-14)"
           :class="askType === 'all' ? 'bg-ink text-14px font-600 text-white' : 'bt-grey2 text-16px'"
           @click="askCheck('all')"
         >
           全部笔记
         </span>
         <span
-          class="cursor-pointer rounded-20px px-20px py-5px"
+          class="shrink-0 cursor-pointer rounded-20px px-20px py-5px max-md:px-14"
           :class="askType === 'my' ? 'bg-ink text-14px font-600 text-white' : 'bt-grey2 text-16px'"
           @click="askCheck('my')"
         >

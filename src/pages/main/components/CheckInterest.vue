@@ -14,10 +14,13 @@ import { sameId } from '@/api/types'
 import type { Id } from '@/api/types'
 import Empty from '@/components/Empty.vue'
 import type { CategoryNode } from '@/components/types'
+import { useI18n } from '@/locales'
 import { getConfirm } from '@/utils/primevue-feedback'
 
 /** 最多可选兴趣数（老项目硬编码 6） */
 const MAX_INTEREST = 6
+
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -56,10 +59,10 @@ const activeHandle = (id: Id): void => {
   if (rest.length === selected.value.length) {
     if (rest.length >= MAX_INTEREST) {
       getConfirm()?.require({
-        header: '提示：',
-        message: `最多可以选择${MAX_INTEREST}个兴趣哦`,
+        header: t('main.interestLimitHeader'),
+        message: t('main.interestLimitMessage', { count: MAX_INTEREST }),
         icon: 'pi pi-exclamation-circle',
-        acceptLabel: '知道了',
+        acceptLabel: t('main.gotIt'),
         // 老项目是 ElMessageBox.alert（只有「知道了」），这里把取消按钮藏起来
         rejectProps: { style: { display: 'none' } },
         accept: () => {},
@@ -75,7 +78,7 @@ const activeHandle = (id: Id): void => {
 </script>
 
 <template>
-  <Empty v-if="data.length === 0" desc="暂无可选兴趣" />
+  <Empty v-if="data.length === 0" :desc="t('main.emptyInterest')" />
 
   <!-- 老项目固定两列 50%，md 以下收成单列 -->
   <div v-else class="flex flex-wrap justify-between">

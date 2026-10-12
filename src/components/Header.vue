@@ -24,9 +24,14 @@ import { getUserInfo, userLogout } from '@/api/user'
 import defaultAvatar from '@/assets/icon.jpeg'
 import ClassCategory from '@/components/ClassCategory.vue'
 import type { CategoryNode } from '@/components/types'
+import LanguageSwitch from '@/components/LanguageSwitch.vue'
+import { useI18n } from '@/locales'
 import { useDataCacheStore } from '@/stores/dataCache'
 import { useUserStore } from '@/stores/user'
 import { getToast } from '@/utils/primevue-feedback'
+
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 const router = useRouter()
 const route = useRoute()
@@ -267,7 +272,7 @@ watch(
           <InputText
             v-model="input"
             class="h-40px w-full rounded-8px border-none bg-[#edf0f4] pr-40px text-14px"
-            placeholder="请输入关键字"
+            :placeholder="t('header.searchPlaceholder')"
             @keyup.enter="searchHandle"
           />
           <i
@@ -279,6 +284,8 @@ watch(
 
       <!-- 右侧操作区 -->
       <div class="ml-auto flex shrink-0 items-center gap-16px md:gap-20px">
+        <!-- 语言切换：桌面端常驻；移动端在抽屉里也放一个（否则窄屏切不了语言） -->
+        <LanguageSwitch class="hidden md:flex" />
         <!-- 购物车 -->
         <div
           v-if="isLoggedIn"
@@ -286,7 +293,7 @@ watch(
           @click="router.push('/pay/carts')"
         >
           <i class="iconfont mr-6px text-24px">&#xe6f3;</i>
-          购物车
+          {{ t('header.cart') }}
         </div>
 
         <!-- 学习中心（桌面端悬浮） -->
@@ -300,7 +307,7 @@ watch(
             class="cursor-pointer py-27px text-14px font-bt2"
             @click="router.push('/personal/myClass')"
           >
-            学习中心
+            {{ t('header.learningCenter') }}
           </span>
 
           <div
@@ -314,17 +321,17 @@ watch(
               <em class="mr-4px text-28px font-600 not-italic text-main">
                 {{ learning.count }}
               </em>
-              门课程
+              {{ t('header.courseCount', { count: learning.count }) }}
             </div>
             <div v-if="learning.courseId" class="p-13px pt-13px text-14px leading-28px text-ink-3">
               <div class="fx-sb">
-                <span>正在学习：</span>
+                <span>{{ t('header.studying') }}</span>
                 <div class="flex">
                   <span
                     class="bt h-28px leading-28px! px-10px! text-12px!"
                     @click="continueLearning"
                   >
-                    继续学习
+                    {{ t('header.continueLearning') }}
                   </span>
                   <span
                     class="bt bt-grey1 ml-10px h-28px leading-28px! px-10px! text-12px!"
@@ -363,7 +370,7 @@ watch(
             注册
           </span>
           <span class="px-2px">/</span>
-          <span class="font-bt2" @click="router.push('/login')">登录</span>
+          <span class="font-bt2" @click="router.push('/login')">{{ t('header.login') }}</span>
         </div>
 
         <!-- 移动端汉堡 -->
@@ -381,7 +388,7 @@ watch(
         <InputText
           v-model="input"
           class="h-40px w-full rounded-8px border-none bg-[#edf0f4] pr-40px text-14px"
-          placeholder="请输入关键字"
+          :placeholder="t('header.searchPlaceholder')"
           @keyup.enter="searchHandle"
         />
         <i
@@ -414,28 +421,34 @@ watch(
           class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
           @click="go('/pay/carts')"
         >
-          购物车
+          {{ t('header.cart') }}
         </li>
         <li
           v-if="isLoggedIn"
           class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
           @click="go('/personal/myClass')"
         >
-          学习中心
+          {{ t('header.learningCenter') }}
         </li>
         <li
           v-if="!isLoggedIn"
           class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
           @click="go('/login')"
         >
-          登录 / 注册
+          {{ t('header.loginOrRegister') }}
         </li>
         <li
           v-else
           class="cursor-pointer rounded-4px px-10px py-12px text-danger hover:bg-surface"
           @click="logoutHandle"
         >
-          退出登录
+          {{ t('header.logout') }}
+        </li>
+
+        <!-- 移动端语言切换：桌面那个是 hidden md:flex，窄屏下不给入口就没法切语言 -->
+        <li class="flex items-center justify-between px-10px py-12px text-ink-3">
+          <span>{{ t('language.label') }}</span>
+          <LanguageSwitch />
         </li>
       </ul>
     </Drawer>

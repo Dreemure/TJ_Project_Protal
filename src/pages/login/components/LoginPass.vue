@@ -23,6 +23,7 @@ import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 
 import { getUserInfo, userLogins } from '@/api/user'
+import { useI18n } from '@/locales'
 import { useUserStore } from '@/stores/user'
 import { getToast } from '@/utils/primevue-feedback'
 
@@ -33,6 +34,9 @@ const emit = defineEmits<{
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 /** 登录表单：沿用老项目的默认账号，方便本地联调 */
 const fromData = reactive({
@@ -47,8 +51,8 @@ const [submitted, { setTrue: markSubmitted }] = useBoolean(false)
 
 /** 字段级错误文案 */
 const errors = computed<{ username: string; password: string }>(() => ({
-  username: fromData.username.trim() ? '' : '请输入正确的用户名或手机号',
-  password: fromData.password ? '' : '请输入正确的密码',
+  username: fromData.username.trim() ? '' : t('login.usernameInvalid'),
+  password: fromData.password ? '' : t('login.passwordInvalid'),
 }))
 
 /** 去注册 */
@@ -78,8 +82,8 @@ const submitForm = async (): Promise<void> => {
   if (errors.value.username || errors.value.password) {
     getToast()?.add({
       severity: 'error',
-      summary: '提示',
-      detail: '登录出错，请重新尝试',
+      summary: t('common.tip'),
+      detail: t('login.loginRetry'),
       life: 3000,
     })
     return
@@ -97,8 +101,8 @@ const submitForm = async (): Promise<void> => {
     if (res?.code !== 200) {
       getToast()?.add({
         severity: 'error',
-        summary: '登录失败',
-        detail: res?.msg ?? '用户名或密码错误',
+        summary: t('login.loginFailed'),
+        detail: res?.msg ?? t('login.wrongCredentials'),
         life: 3000,
       })
       return
@@ -109,8 +113,8 @@ const submitForm = async (): Promise<void> => {
     if (!token) {
       getToast()?.add({
         severity: 'error',
-        summary: '登录失败',
-        detail: '登录返回数据异常，请稍后重试',
+        summary: t('login.loginFailed'),
+        detail: t('login.tokenError'),
         life: 3000,
       })
       return
@@ -143,7 +147,7 @@ const submitForm = async (): Promise<void> => {
     <div class="mb-16px">
       <InputText
         v-model="fromData.username"
-        placeholder="请输入用户名或手机号"
+        :placeholder="t('login.usernamePlaceholder')"
         class="h-40px w-full text-14px"
       />
       <small v-if="submitted && errors.username" class="text-12px text-danger">
@@ -155,7 +159,7 @@ const submitForm = async (): Promise<void> => {
       <InputText
         v-model="fromData.password"
         type="password"
-        placeholder="请输入密码"
+        :placeholder="t('login.passwordPlaceholder')"
         class="h-40px w-full text-14px"
       />
       <small v-if="submitted && errors.password" class="text-12px text-danger">
@@ -166,15 +170,17 @@ const submitForm = async (): Promise<void> => {
     <div class="fx-sb fx-al-ct mb-15px text-14px">
       <div class="flex items-center gap-8px">
         <Checkbox v-model="fromData.rememberMe" binary input-id="login-remember" />
-        <label for="login-remember" class="cursor-pointer text-ink-3">7天免登录</label>
+        <label for="login-remember" class="cursor-pointer text-ink-3">
+          {{ t('login.rememberMe') }}
+        </label>
       </div>
-      <div class="text-ink-3">找回密码</div>
+      <div class="text-ink-3">{{ t('login.forgotPassword') }}</div>
     </div>
 
     <div class="bt mb-15px" :class="{ 'bt-dis': loading }" @click="submitForm">
-      {{ loading ? '登录中…' : '登 录' }}
+      {{ loading ? t('login.loggingIn') : t('login.loginButton') }}
     </div>
 
-    <div class="text-center font-bt" @click="goRegister">去注册</div>
+    <div class="text-center font-bt" @click="goRegister">{{ t('login.goRegister') }}</div>
   </div>
 </template>

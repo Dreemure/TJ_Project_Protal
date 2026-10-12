@@ -23,8 +23,9 @@ import { useRouter } from 'vue-router'
 import { useRequest } from 'vue-hooks-plus'
 
 import { COLLECT_BIZ_TYPE, collectOrCancel, getCollectPage } from '@/api/collect'
+import type { CollectVO } from '@/api/collect'
 import { sameId, unwrapData } from '@/api/types'
-import type { Id } from '@/api/types'
+import type { Id, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
 import { getConfirm, getToast } from '@/utils/primevue-feedback'
@@ -58,7 +59,9 @@ const params = reactive<PageParams>({ pageNo: 1, pageSize: 10 })
 const { data, loading, refresh, mutate } = useRequest(
   () => getCollectPage({ ...params, bizType: COLLECT_BIZ_TYPE.COURSE }),
   {
-    formatResult: unwrapData,
+    // 分页返回是 `PageDTO<CollectVO>`；显式实例化泛型以打断
+    // options → onError → mutate → useRequest 返回类型的循环推断（见 docs/typescript-native-bridge.md 第 4 节）
+    formatResult: unwrapData<PageDTO<CollectVO>>,
     refreshDeps: [() => params.pageNo, () => params.pageSize],
     onError: () => mutate(undefined),
   },

@@ -32,6 +32,7 @@ import Empty from '@/components/Empty.vue'
 import type { CourseCardData, CategoryNode } from '@/components/types'
 import { DEFAULT_DESCRIPTION, organizationJsonLd, websiteJsonLd } from '@/config/seo'
 import { usePageSeo } from '@/composables/usePageSeo'
+import { useI18n } from '@/locales'
 import type { InterestTag } from '@/pages/main/types/main'
 import { useDataCacheStore } from '@/stores/dataCache'
 import { useUserStore } from '@/stores/user'
@@ -44,6 +45,9 @@ import Swiper from './components/Swiper.vue'
 
 const userStore = useUserStore()
 const dataCache = useDataCacheStore()
+
+// 文案统一走 i18n（类型安全的 useI18n，key 写错在编译期就会报错）
+const { t } = useI18n()
 
 /** 轮播图：老项目直接用本地切图，不走接口 */
 const imags = ref<string[]>([banner1, banner2, banner3])
@@ -209,8 +213,8 @@ const saveInterest = async (): Promise<void> => {
   if (ids.length === 0) {
     getToast()?.add({
       severity: 'warn',
-      summary: '提示',
-      detail: '您还没有选择兴趣，请先选择兴趣后再保存！',
+      summary: t('common.tip'),
+      detail: t('main.interestRequired'),
       life: 3000,
     })
     return
@@ -223,8 +227,8 @@ const saveInterest = async (): Promise<void> => {
     if (res?.code !== 200) return
     getToast()?.add({
       severity: 'success',
-      summary: '提示',
-      detail: '兴趣保存成功！',
+      summary: t('common.tip'),
+      detail: t('main.interestSaved'),
       life: 3000,
     })
     hideInterestDialog()
@@ -268,7 +272,7 @@ onBeforeUnmount(() => {
       >
         <div v-if="categoryLoading" class="h-388px w-full animate-pulse rounded-8px bg-surface-2" />
         <div v-else-if="classCategorys.length === 0" class="h-388px w-full">
-          <Empty desc="暂无课程分类" />
+          <Empty :desc="t('common.emptyCategory')" />
         </div>
         <ClassCategory v-else :data="classCategorys" />
       </div>
@@ -285,7 +289,7 @@ onBeforeUnmount(() => {
     <div class="bg-white pt-30px">
       <OpenClass
         class="container"
-        title="新课推荐"
+        :title="t('main.newCourse')"
         :data="freeClassData"
         :loading="recommendLoading"
       />
@@ -300,7 +304,7 @@ onBeforeUnmount(() => {
     <div class="pt-30px">
       <OpenClass
         class="container"
-        title="精品好课"
+        :title="t('main.bestCourse')"
         :data="goodClassData"
         :loading="recommendLoading"
       />
@@ -310,7 +314,7 @@ onBeforeUnmount(() => {
     <div class="pt-30px">
       <OpenClass
         class="container"
-        title="精品新课"
+        :title="t('main.newBestCourse')"
         :data="newClassData"
         :loading="recommendLoading"
       />
@@ -318,10 +322,10 @@ onBeforeUnmount(() => {
 
     <!-- 右下角悬浮：优惠券 + 回到顶部 -->
     <div class="fixed bottom-20vh right-0 z-40 flex flex-col items-center">
-      <router-link to="/main/coupon" class="block" title="优惠券">
+      <router-link to="/main/coupon" class="block" :title="t('main.coupon')">
         <img
           :src="couponImage"
-          alt="优惠券"
+          :alt="t('main.coupon')"
           class="h-60px w-60px object-contain md:(h-90px w-90px)"
         />
       </router-link>
@@ -329,10 +333,10 @@ onBeforeUnmount(() => {
         v-show="showBacktop"
         type="button"
         class="mr-14px mt-10px flex h-36px w-36px cursor-pointer items-center justify-center rounded-8px border-none bg-white shadow-[0_0_6px_2px_rgba(108,112,118,0.17)]"
-        title="回到顶部"
+        :title="t('main.backToTop')"
         @click="backToTop"
       >
-        <img :src="backtopImage" alt="回到顶部" class="h-20px w-20px object-contain" />
+        <img :src="backtopImage" :alt="t('main.backToTop')" class="h-20px w-20px object-contain" />
       </button>
     </div>
 
@@ -349,12 +353,14 @@ onBeforeUnmount(() => {
           class="flex w-full flex-col gap-10px border-b-2 border-solid border-surface-2 pb-20px md:(flex-row items-center justify-between)"
         >
           <div class="flex flex-col gap-4px md:(flex-row items-baseline gap-10px)">
-            <span class="text-20px font-600 text-ink md:text-28px">设置学习兴趣</span>
-            <span class="ft-cl-des">打造你的专属在线学习平台</span>
+            <span class="text-20px font-600 text-ink md:text-28px">
+              {{ t('main.interestDialogTitle') }}
+            </span>
+            <span class="ft-cl-des">{{ t('main.interestDialogSubtitle') }}</span>
           </div>
           <div class="flex shrink-0 gap-15px md:w-250px">
-            <span class="bt-grey" @click="hideInterestDialog">下次再选</span>
-            <span class="bt" @click="saveInterest">保存</span>
+            <span class="bt-grey" @click="hideInterestDialog">{{ t('main.chooseLater') }}</span>
+            <span class="bt" @click="saveInterest">{{ t('common.save') }}</span>
           </div>
         </div>
       </template>

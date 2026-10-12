@@ -20,8 +20,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRequest } from 'vue-hooks-plus'
 
 import { getSeasons, getSelectOptions } from '@/api/class'
+import type { PointsBoardSeasonVO } from '@/api/class'
 import { sameId, unwrapData } from '@/api/types'
-import type { Id } from '@/api/types'
+import type { ApiResponse, Id } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 
 import BreadCrumb from './components/BreadCrumb.vue'
@@ -79,11 +80,19 @@ onMounted(() => {
   void getSeasonsData(0)
 })
 
-/** 历史赛季下拉：老项目约定「最后一项 = 本赛季（id 置 0）」，这里用 map 生成新数组，不改接口对象 */
-const { data: seasonOptionsResult, mutate: mutateSeasonOptions } = useRequest(
+/**
+ * 历史赛季下拉：老项目约定「最后一项 = 本赛季（id 置 0）」，这里用 map 生成新数组，不改接口对象。
+ *
+ * 先声明 `mutateSeasonOptions` 再解构赋值：`onError` 里引用了同一次解构出来的 `mutate`，
+ * 直接解构会让 options → onError → mutate → useRequest 返回类型形成循环推断，
+ * tsgo 会把 data 推成 `{}`。前置声明（参数类型与实参 `undefined` 一致）即可打断循环。
+ * `formatResult` 的入参显式标成 `ApiResponse<PointsBoardSeasonVO[]>`。
+ */
+let mutateSeasonOptions: (data?: SeasonOption[] | undefined) => void = () => {}
+const { data: seasonOptionsResult, mutate: __mutateSeasonOptions } = useRequest(
   () => getSelectOptions(),
   {
-    formatResult: (res): SeasonOption[] => {
+    formatResult: (res: ApiResponse<PointsBoardSeasonVO[]>): SeasonOption[] => {
       const list = unwrapData(res) ?? []
       return list.map((item, index) => ({
         id: index === list.length - 1 ? 0 : item.id,
@@ -94,6 +103,7 @@ const { data: seasonOptionsResult, mutate: mutateSeasonOptions } = useRequest(
     onError: () => mutateSeasonOptions(undefined),
   },
 )
+mutateSeasonOptions = __mutateSeasonOptions
 
 const seasonOptions = computed<SeasonOption[]>(() => seasonOptionsResult.value ?? [])
 

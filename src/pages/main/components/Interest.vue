@@ -24,6 +24,7 @@ import defaultAvatar from '@/assets/icon_touxiang.png'
 import Empty from '@/components/Empty.vue'
 import TableSwitchBar from '@/components/TableSwitchBar.vue'
 import type { TableSwitchItem } from '@/components/types'
+import { useI18n } from '@/locales'
 import type { InterestCourse, InterestTag } from '@/pages/main/types/main'
 
 const props = withDefaults(
@@ -37,6 +38,8 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: 'setInterest', value: boolean): void }>()
 
 const router = useRouter()
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 /** 左侧展示的课程：默认第一条，悬浮右侧列表项时切换（模板里要直接赋值，所以保持可写 ref） */
 const current = ref<InterestCourse>()
@@ -127,7 +130,7 @@ const goDetails = (id?: Id): void => {
       class="flex items-center justify-between pt-30px max-md:(flex-col items-start gap-10px pt-16px)"
     >
       <TableSwitchBar :data="tabs" @change-table="checkHandle" />
-      <div class="shrink-0 ft-14 font-bt" @click="changeHandle">修改兴趣</div>
+      <div class="shrink-0 ft-14 font-bt" @click="changeHandle">{{ t('main.editInterest') }}</div>
     </div>
 
     <!-- 加载中 -->
@@ -139,7 +142,7 @@ const goDetails = (id?: Id): void => {
     <!-- 课程为空：老项目这块因为判断写错从来没出现过 -->
     <div v-else-if="classList.length === 0" class="pt-30px pb-40px max-md:pb-24px">
       <div class="fx-ct h-301px w-full bg-white max-md:h-200px">
-        <Empty desc="该兴趣分类下无课程" />
+        <Empty :desc="t('main.emptyInterestCourse')" />
       </div>
     </div>
 
@@ -158,11 +161,13 @@ const goDetails = (id?: Id): void => {
               alt=""
               class="mr-10px h-30px w-30px shrink-0 rounded-full object-cover"
             />
-            <span class="shrink-0">讲师：</span>
+            <span class="shrink-0">{{ t('main.teacherLabel') }}</span>
             <span class="truncate">{{ current?.teacher }}</span>
           </div>
           <div class="shrink-0 pl-10px" @click="goDetails(current?.id)">
-            <span class="bt w-auto! px-20px! text-14px! leading-32px!">立即报名</span>
+            <span class="bt w-auto! px-20px! text-14px! leading-32px!">{{
+              t('main.enrollNow')
+            }}</span>
           </div>
         </div>
       </div>
@@ -182,9 +187,9 @@ const goDetails = (id?: Id): void => {
           >
             <span class="truncate">{{ item.name }}</span>
             <span class="hidden shrink-0 pl-10px text-12px font-400 text-ink-3 group-hover:block">
-              共{{ item.sections }}节
+              {{ t('main.sectionCount', { count: item.sections }) }}
               <i class="relative -top-3px text-16px not-italic">.</i>
-              {{ item.sold }}人正在学习
+              {{ t('main.learningCount', { count: item.sold }) }}
             </span>
           </div>
         </div>

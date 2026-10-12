@@ -25,6 +25,7 @@ import { useBoolean, useRequest } from 'vue-hooks-plus'
 import type { CouponVO } from '@/api/class'
 import { exchangeCoupon, formatRule, getMyCoupon } from '@/api/class'
 import { unwrapData } from '@/api/types'
+import type { ApiResponse, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import CouponCards from '@/components/CouponCards.vue'
 import Empty from '@/components/Empty.vue'
@@ -70,20 +71,28 @@ const toCouponItem = (raw: CouponRaw): CouponItem => ({
   }),
 })
 
+/**
+ * 先声明 `mutate` 再解构赋值：`onError` 里引用了同一次解构出来的 `mutate`，
+ * 直接解构会让 options → onError → mutate → useRequest 返回类型形成循环推断，
+ * tsgo 会把 data 推成 `{}`。前置声明（参数类型与实参 `undefined` 一致）即可打断循环。
+ */
+let mutate: (data?: CouponItem[] | undefined) => void = () => {}
 const {
   data,
   loading,
   run: getMyCouponData,
-  mutate,
+  mutate: __mutate,
 } = useRequest(() => getMyCoupon({ status: actId.value, pageNo: 1, pageSize: 1000 }), {
-  // 分页返回是 `PageDTO<CouponVO>`
-  formatResult: (res): CouponItem[] =>
+  // 分页返回是 `PageDTO<CouponVO>`；显式标注入参 + 前置声明 `mutate`，
+  // 打断 options → onError → mutate → useRequest 返回类型的循环推断（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: (res: ApiResponse<PageDTO<CouponVO>>): CouponItem[] =>
     (unwrapData(res)?.list ?? []).map((item) => toCouponItem(item)),
   // 切换状态标签后自动重跑
   refreshDeps: [actId],
   // 拦截器已统一提示，这里沿用原 catch 的兜底：失败时清空，页面走 Empty 空状态
   onError: () => mutate(undefined),
 })
+mutate = __mutate
 
 const myCoupon = computed<CouponItem[]>(() => data.value ?? [])
 

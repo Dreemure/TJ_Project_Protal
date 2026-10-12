@@ -102,8 +102,16 @@ export default defineConfig({
      * Use the dev server by default for faster feedback loop.
      * Use the preview server on CI for more realistic testing.
      * Playwright will re-use the local server if there is already a dev-server running.
+     *
+     * ⚠️ 这里**必须用 `pnpm run` 而不是 `npm run`**：本仓库只维护 pnpm 的 lock 文件
+     * （有 `pnpm-lock.yaml`、没有 `package-lock.json`），CI 里装的也是 pnpm。
+     * 用 `npm run` 虽然多数情况下也能跑（它只是把 `node_modules/.bin` 加进 PATH 找 `vp`），
+     * 但会给人「这个项目用 npm」的错误印象，而且 npm 存在时会去读一个根本不存在的 lock。
+     *
+     * CI 下跑的是 `vp preview`（起在 4173 端口），它服务的是 `dist/` —— 所以
+     * e2e job 里必须先 `pnpm run build-only`，否则 preview 没有产物可服务。
      */
-    command: process.env.CI ? 'npm run preview' : 'npm run dev',
+    command: process.env.CI ? 'pnpm run preview' : 'pnpm run dev',
     port: process.env.CI ? 4173 : 5173,
     reuseExistingServer: !process.env.CI,
   },

@@ -21,7 +21,9 @@ import { computed, reactive } from 'vue'
 import { useRequest } from 'vue-hooks-plus'
 
 import { getExamList } from '@/api/class'
+import type { ExamRecordVO } from '@/api/class'
 import { unwrapData } from '@/api/types'
+import type { PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
 
@@ -49,8 +51,9 @@ const params = reactive<ExamPageParams>({ pageNo: 1, pageSize: 10 })
 const { data, loading, mutate } = useRequest(
   () => getExamList({ pageNo: params.pageNo, pageSize: params.pageSize }),
   {
-    // 分页返回是 `PageDTO<ExamRecordVO>`
-    formatResult: unwrapData,
+    // 分页返回是 `PageDTO<ExamRecordVO>`；显式实例化泛型以打断
+    // options → onError → mutate → useRequest 返回类型的循环推断（见 docs/typescript-native-bridge.md 第 4 节）
+    formatResult: unwrapData<PageDTO<ExamRecordVO>>,
     // 翻页 / 改每页条数后自动重跑（会用最后一次的参数重新请求）
     refreshDeps: [() => params.pageNo, () => params.pageSize],
     // 拦截器已统一提示，这里沿用原 catch 的兜底：失败时清空，页面走 Empty 空状态

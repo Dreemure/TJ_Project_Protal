@@ -144,9 +144,12 @@ export interface NoteRecord {
   /**
    * 点赞态与点赞数。
    *
-   * `liked` 由后端 NoteVO 带出来（分页接口会填，来源是 tj-remark 的点赞记录）；
-   * 页面还会用 `getLikedNoteIds` 批量校正一次，保证状态与 remark 一致。
-   * `likedTimes` 后端尚未接入，目前恒为 null，渲染时兜底成 0。
+   * 两个字段都由后端 `NoteVO` 带出来（分页接口会填）：
+   * - `liked` 来源是 tj-remark 的点赞记录（gRPC `IsBizLiked`）；
+   * - `likedTimes` 来源是 remark 的 `GetLikedTimes` —— 它实时查点赞集合的基数（SCARD），
+   *   所以是**真实值**而不是缓存；出参统一非 null（查不到按 0 填）。
+   *
+   * 页面还会用 `getLikedNoteIds` 批量校正一次 `liked`，保证状态与 remark 一致。
    */
   liked?: boolean
   likedTimes?: number

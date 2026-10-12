@@ -31,7 +31,7 @@ import { useBoolean, useRequest } from 'vue-hooks-plus'
 
 import { getOrderDetails, refundsApply, refundsDetails } from '@/api/order'
 import { unwrapData } from '@/api/types'
-import type { Id } from '@/api/types'
+import type { ApiResponse, Id } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
 import { amountConversion } from '@/utils/tool'
@@ -77,20 +77,28 @@ const orderIdReady = computed<boolean>(() => {
   return Number.isFinite(numeric) && numeric > 0
 })
 
+/**
+ * 先声明 `mutateOrderDetails` 再解构赋值：`onError` 里引用了同一次解构出来的 `mutate`，
+ * 直接解构会让 options → onError → mutate → useRequest 返回类型形成循环推断，
+ * tsgo 会把 data 推成 `{}`。前置声明（参数类型与实参 `null` 一致）即可打断循环。
+ * `formatResult` 的入参显式标成 `ApiResponse<OrderRaw>`。
+ */
+let mutateOrderDetails: (data?: OrderDetail | null) => void = () => {}
 const {
   data: orderDetails,
   loading,
-  mutate: mutateOrderDetails,
+  mutate: __mutateOrderDetails,
 } = useRequest(() => getOrderDetails(orderId.value), {
   ready: orderIdReady,
   // 老项目是直接改接口对象；这里构造新对象，避免污染响应数据
-  formatResult: (res): OrderDetail | null => {
+  formatResult: (res: ApiResponse<OrderRaw>): OrderDetail | null => {
     const raw: OrderRaw | undefined = unwrapData(res)
     return raw ? { ...raw, couponRule: raw.couponDesc ? raw.couponDesc.split('/') : [] } : null
   },
   // 拦截器已统一提示，这里沿用原 catch 的兜底：失败时置空，页面走空状态
   onError: () => mutateOrderDetails(null),
 })
+mutateOrderDetails = __mutateOrderDetails
 
 const progressNodes = computed<ProgressNode[]>(() => orderDetails.value?.progressNodes ?? [])
 const detailRows = computed<DetailRow[]>(() => orderDetails.value?.details ?? [])

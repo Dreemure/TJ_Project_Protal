@@ -30,6 +30,7 @@ import { usePageSeo } from '@/composables/usePageSeo'
 import type { AskForm, ChapterOption } from '@/pages/ask/types/ask'
 
 import AskCareful from './components/AskCareful.vue'
+import type { CourseCatalog } from '@/api/classDetails'
 
 // 发布问题属于登录后的操作页：不索引、不跟踪、不留快照
 // 页面内容依赖登录态，不声明 canonical
@@ -67,7 +68,9 @@ const {
   loading: optionsLoading,
   mutate: resetChapters,
 } = useRequest(() => getClassCourses(courseId.value), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<CourseCatalog[]>,
   onError: () => resetChapters(() => undefined),
 })
 

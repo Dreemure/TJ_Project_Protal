@@ -15,7 +15,7 @@
  *      —— 「系统通知」的 type 就是 0，所以「全部」标签的 id 用 `ALL_TAB_ID`（-1），不能用 0；
  *   2. 未读数归 `getUnreadCount()` 管，不再从当前页列表里数（分页后那样数出来的只是本页未读）；
  *   3. `MessageVO` 没有老占位数据里的 `link` 字段：跳转落点由后端 `bizType` / `bizId`
- *      两个字段决定（QA / COURSE，映射见 `BIZ_ROUTE`；`NOTE` 刻意不映射，原因见那里），
+ *      两个字段决定（QA / COURSE，映射见 `BIZ_ROUTE`；`NOTE` 依然不在这里映射，原因见那里），
  *      字段缺失或不认识的类型时，点击的语义就只是「标记已读」，不做无目标的跳转。
  */
 import Paginator from 'primevue/paginator'
@@ -26,7 +26,9 @@ import { useRouter } from 'vue-router'
 import { useRequest } from 'vue-hooks-plus'
 
 import { getMessagePage, getUnreadCount, readAllMessages, readMessage } from '@/api/message'
+import type { MessageVO } from '@/api/message'
 import { unwrapData } from '@/api/types'
+import type { PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
 import { getToast } from '@/utils/primevue-feedback'
@@ -75,7 +77,9 @@ const { data, loading, refresh, mutate } = useRequest(
       pageSize: pageSize.value,
     }),
   {
-    formatResult: unwrapData,
+    // 分页返回是 `PageDTO<MessageVO>`；显式实例化泛型以打断
+    // options → onError → mutate → useRequest 返回类型的循环推断（见 docs/typescript-native-bridge.md 第 4 节）
+    formatResult: unwrapData<PageDTO<MessageVO>>,
     refreshDeps: [typeFilter, onlyUnread, pageNo, pageSize],
     onError: () => mutate(undefined),
   },
@@ -90,7 +94,9 @@ const {
   refresh: refreshUnread,
   mutate: mutateUnread,
 } = useRequest(() => getUnreadCount(), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<number>,
   onError: () => mutateUnread(undefined),
 })
 const unreadCount = computed<number>(() => unreadData.value ?? 0)
@@ -124,29 +130,46 @@ const TYPE_CLASS: Record<MessageType, string> = {
 /**
  * 业务类型 → 跳转落点。
  *
- * 取值来自后端 `user_inbox.biz_type` 新增列（`UserInboxDTO#bizType`），当前约定有
- * `QA` / `COURSE`；落点与各页面的 query 契约对齐：
- *   - `QA`     → `/ask/askDetails?id=<问题id>`（askDetails.vue 读 `query.id` 当问题 id）；
- *   - `COURSE` → `/classDetails?id=<课程id>`（classDetails/index.vue 读 `query.id` 当课程 id）。
+ * 取值来自后端 `user_inbox.biz_type`（`UserInboxDTO#bizType`），与后端 SDK 的
+ * `InboxJumpType` 是一份契约（`QA` / `COURSE` / `LEARNING`），落点与各页面的 query 契约对齐：
+ *   - `QA`       → `/ask/askDetails?id=<问题id>`（askDetails.vue 读 `query.id` 当问题 id）；
+ *   - `COURSE`   → `/classDetails?id=<课程id>`（classDetails/index.vue 读 `query.id` 当课程 id）；
+ *   - `LEARNING` → `/learning?id=<课程id>&sectionId=<小节id>`（learning/index.vue 读 `query.id`
+ *                  当课程 id、`query.sectionId` 当小节；小节为空时它回退到"最近学习的小节"）。
  *
- * ⚠️ **`NOTE`（笔记通知）刻意不映射**：笔记没有独立路由，只能在课程学习页里看，
- *    而 `/learning?id=` 读的是**课程 id** —— 笔记通知的 bizId 是笔记 id，
- *    直接跳过去会落到「另一个课程」的学习页，比不跳更糟。
- *    等后端写入方上线、并补上「笔记 → 所属课程/小节」的定位信息后，再按实际语义补这条映射。
+ * ⚠️ **`NOTE` 依然不映射，而且不需要前端补这条映射**：笔记没有独立路由，而 `/learning?id=`
+ *    读的是**课程 id** —— 笔记通知自带的 id 是笔记 id，直接映射 NOTE 就会落到「另一个课程」，
+ *    比不跳更糟。现在的做法是**后端写入通知时就把落点翻译好**：`tj-remark` 的点赞链路会向
+ *    `tj-learning` 要笔记的 `course_id` 与 `section_id`，把目标写成
+ *    `(课程id, "LEARNING", 小节id)`，于是「笔记被赞」走的是下面 `LEARNING` 这条映射。
+ *    只有当笔记拿不到所属课程时，后端才三个字段都不给，点击语义退化成「只标记已读」。
+ *    ⚠️ 因此**不要**为了"让笔记通知能跳"在这里加 `NOTE: '/learning'`：那正是会跳错页的写法。
  *
  * 其它类型 / 缺字段 → 不跳转，只标记已读。
  */
 const BIZ_ROUTE: Record<string, string> = {
   QA: '/ask/askDetails',
   COURSE: '/classDetails',
+  LEARNING: '/learning',
 }
+
+/**
+ * 哪些落点需要把 `bizExt` 当作 `sectionId` 传给路由。
+ *
+ * 只有学习页要「课程 id + 小节 id」两个值才定位得准，而 `bizId` 只能装一个 ——
+ * 第二个值由后端放在 `bizExt` 里带过来。其它落点（QA / COURSE）只认 `bizId`，
+ * 忽略 `bizExt`，避免把无关的值拼进 query。
+ */
+const BIZ_EXT_AS_SECTION: ReadonlySet<string> = new Set(['LEARNING'])
 
 /**
  * 点击消息：标记已读，并在能定位到业务时跳转过去。
  *
- * 跳转依据是后端 `user_inbox` 新增的 `biz_id` / `biz_type` 两列（`UserInboxDTO`）。
- * ⚠️ 后端目前**还没有写入方**会填这两列（取值恒为空），所以下面的跳转分支现在走不到，
- * 这是预期状态 —— 不要为了「能跳到」去伪造数据，等写入方上线后自然生效。
+ * 跳转依据是后端 `user_inbox` 的 `biz_id` / `biz_type` 两列（`UserInboxDTO`）。
+ * 写入方目前是 `tj-remark` 的点赞通知（`LikedRecordServiceRedisImpl#notifyContentOwner`）：
+ * 它按内容类型给出可跳转的目标 —— 回答通知 `(问题id, "QA")`、
+ * 笔记通知 `(课程id, "LEARNING", 小节id)`（第三个值走 `bizExt`）；
+ * 其它来源（如系统通知）不填这几列，点击就只标记已读，属预期，不要为了「能跳到」去伪造数据。
  *
  * 规则：
  *   - 未读的仍然先 `readMessage(id)` 标记已读，并刷新列表与未读数（与原来一致）；
@@ -169,7 +192,12 @@ const openMessage = async (item: MessageItem): Promise<void> => {
   if (!path || item.bizId === undefined || item.bizId === null) return
 
   // id 只做字符串化，不做数值化：雪花号会被 Number() 截断
-  router.push({ path, query: { id: String(item.bizId) } })
+  const query: Record<string, string> = { id: String(item.bizId) }
+  // 学习页要「课程id + 小节id」两个值才定位得准，第二个值由后端放在 bizExt 里
+  if (item.bizExt && item.bizType && BIZ_EXT_AS_SECTION.has(item.bizType)) {
+    query.sectionId = String(item.bizExt)
+  }
+  router.push({ path, query })
 }
 
 /** 全部已读提交标志：防重复点击（后端幂等，但没必要连点多次） */

@@ -23,6 +23,8 @@ import type { ChapterFilterItem } from '@/components/types'
 import type { AskRecord } from '@/pages/classDetails/types/courseDetail'
 import { useUserStore } from '@/stores/user'
 import { getToast } from '@/utils/primevue-feedback'
+import type { PageDTO } from '@/api/types'
+import type { CataSimpleInfoVO, Question } from '@/api/classDetails'
 
 const props = withDefaults(
   defineProps<{
@@ -56,7 +58,9 @@ const params = reactive({
  * 接口失败时 data 停在 undefined，这里自然只剩「全部」一项，列表仍可查询。
  */
 const { data: chapterList, mutate: resetChapters } = useRequest(() => getClassChapter(props.id), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<CataSimpleInfoVO[]>,
   onError: () => resetChapters(() => undefined),
 })
 
@@ -72,7 +76,9 @@ const {
   run: loadAskList,
   mutate: resetAskList,
 } = useRequest(() => getAskList(params), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<PageDTO<Question>>,
   // 失败时清掉旧列表，回到空状态（错误提示由拦截器统一负责）
   onError: () => resetAskList(() => undefined),
 })
@@ -153,17 +159,24 @@ const isMine = (item: AskRecord): boolean =>
 
 <template>
   <div class="mb-20px bg-white pt-30px">
-    <div class="fx-sb mb-20px">
-      <div class="flex items-center">
+    <div class="fx-sb mb-20px max-md:(flex-wrap gap-y-10px)">
+      <!--
+        窄屏适配：原来这一行是「两个 chip（px-20px + mr-20）+ 右侧 103px 的提问按钮」，
+        在 375px 屏上（.container 左右各 16px → 可用 343px）刚好挤爆。
+        这里给 chip 容器加 `min-w-0` + `overflow-x-auto`：
+        空间不够时**横向滚动**而不是撑破父容器；chip 自身 `shrink-0` 防止被压变形。
+        （`min-w-0` 是关键：flex 子项默认 `min-width:auto`，不加它 overflow 不生效。）
+      -->
+      <div class="flex min-w-0 items-center overflow-x-auto whitespace-nowrap">
         <span
-          class="marg-rt-20 cursor-pointer rounded-20px px-20px py-5px"
+          class="marg-rt-20 shrink-0 cursor-pointer rounded-20px px-20px py-5px max-md:(mr-10 px-14)"
           :class="params.onlyMine ? 'bt-grey2 text-16px' : 'bg-ink text-14px font-600 text-white'"
           @click="askCheck(false)"
         >
           全部问答
         </span>
         <span
-          class="cursor-pointer rounded-20px px-20px py-5px"
+          class="shrink-0 cursor-pointer rounded-20px px-20px py-5px max-md:px-14"
           :class="params.onlyMine ? 'bg-ink text-14px font-600 text-white' : 'bt-grey2 text-16px'"
           @click="askCheck(true)"
         >
@@ -171,7 +184,8 @@ const isMine = (item: AskRecord): boolean =>
         </span>
       </div>
 
-      <div class="w-103px">
+      <!-- 提问按钮：窄屏不再固定 103px（固定宽会和 chip 抢空间），改成按内容宽并禁止压缩 -->
+      <div class="w-103px max-md:(w-auto shrink-0)">
         <span class="bt bt-round text-14px! leading-30px!" @click="goAsk">提问</span>
       </div>
     </div>

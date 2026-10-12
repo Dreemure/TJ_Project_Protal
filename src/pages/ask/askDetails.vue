@@ -27,6 +27,7 @@ import { getToast } from '@/utils/primevue-feedback'
 
 import RelatedQuestions from './components/RelatedQuestions.vue'
 import ReplayForm from './components/ReplayForm.vue'
+import type { Question } from '@/api/classDetails'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -51,7 +52,9 @@ const {
   loading: askLoading,
   mutate: resetAskInfo,
 } = useRequest(() => getQuestionsDetails(questionId.value), {
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<Question>,
   // 失败时清掉旧数据，页面回到「问题不存在」空状态（错误提示由拦截器统一负责）
   onError: () => resetAskInfo(() => undefined),
 })

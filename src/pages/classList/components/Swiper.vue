@@ -1,12 +1,17 @@
 <script setup lang="ts">
 /**
- * 课程列表页顶部 Banner 轮播（迁移自 tj-protal/src/pages/classList/components/Swiper.vue）
+ * 课程列表页顶部 Banner 轮播（迁移自 tj-protal/src/pages/classList/components/Swiper.vue）。
  *
- * 老项目用 swiper（`autoplay` 不带参，即 swiper 默认的 3000ms + 可点击分页点）。
- * 按迁移规范不引入 swiper 依赖，这里用「原生 DOM + UnoCSS」实现，交互与首页一致。
+ * 老项目用 `swiper`（`autoplay` 不带参，即 swiper 默认的 3000ms + 可点击分页点）。
+ * 按迁移规范 §2 的对照表 **`swiper` → PrimeVue `Carousel`**，这里直接用 PrimeVue 自带的轮播，
+ * 交互与首页 Banner 完全一致（只差自动播放间隔：本页沿用老项目的 3000ms，首页是 5000ms）。
+ *
+ * 为什么 `autoplayInterval` 传 0 而不是不传：Carousel 内部就是
+ * `allowAutoplay = !!autoplayInterval`，传 0 等价于关掉自动播放 ——
+ * 只有一张图时不该原地"轮"自己。
  */
-import { computed, ref, watch } from 'vue'
-import { useInterval } from 'vue-hooks-plus'
+import Carousel from 'primevue/carousel'
+import { computed } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -21,63 +26,75 @@ const props = withDefaults(
   },
 )
 
-/** 当前展示的下标 */
-const activeIndex = ref(0)
-
 const count = computed(() => props.data.length)
 
-/**
- * 自动播放间隔：只有一张图（或没有图）时给 `undefined`，
- * `useInterval` 拿到 `undefined` 就不起定时器，等价老代码 `count <= 1` 的判断；
- * 组件卸载时 hook 会自己清理，不必再手写 onBeforeUnmount。
- */
-const autoplayDelay = computed(() => (count.value > 1 ? props.interval : undefined))
-
-const { restart } = useInterval(() => {
-  activeIndex.value = (activeIndex.value + 1) % count.value
-}, autoplayDelay)
-
-/** 手动切换：重新计时 */
-const goTo = (index: number): void => {
-  activeIndex.value = index
-  restart()
-}
-
-// 图片列表变化后回到第一张并重启计时
-watch(count, () => {
-  activeIndex.value = 0
-  restart()
-})
+/** 图片不足两张就没有"轮"的意义，传 0 让 Carousel 关掉自动播放 */
+const autoplayInterval = computed(() => (count.value > 1 ? props.interval : 0))
 </script>
 
 <template>
   <!-- 移动端父容器是纵向 flex，此时不能带 flex-1（flex-basis 0 会把高度压没） -->
-  <div
-    class="relative h-388px w-full overflow-hidden rounded-8px max-md:h-180px md:(min-w-0 flex-1)"
-  >
-    <template v-if="count > 0">
-      <div
-        v-for="(item, index) in data"
-        :key="index"
-        class="absolute inset-0 transition-opacity duration-500"
-        :class="index === activeIndex ? 'opacity-100' : 'pointer-events-none opacity-0'"
-      >
-        <img :src="item" alt="" class="h-full w-full object-cover" />
-      </div>
-
-      <!-- 分页指示器：老项目是白色条状分页点 -->
-      <div class="absolute bottom-15px left-1/2 z-2 flex -translate-x-1/2 gap-6px">
-        <span
-          v-for="(item, index) in data"
-          :key="index"
-          class="h-5px w-28px cur-pt rounded-4px transition-colors max-md:(h-4px w-18px)"
-          :class="index === activeIndex ? 'bg-white' : 'bg-[rgba(255,255,255,0.5)]'"
-          @click="goTo(index)"
-        />
-      </div>
-    </template>
+  <div class="relative w-full overflow-hidden rounded-8px md:(min-w-0 flex-1)">
+    <Carousel
+      v-if="count > 0"
+      :value="data"
+      :num-visible="1"
+      :num-scroll="1"
+      :circular="count > 1"
+      :autoplay-interval="autoplayInterval"
+      :show-navigators="false"
+    >
+      <!-- #item 插槽每个"可见位"渲染一次；numVisible=1 时即一张图 -->
+      <template #item="{ data: img }">
+        <img :src="img" alt="" class="h-388px w-full object-cover max-md:h-180px" />
+      </template>
+    </Carousel>
 
     <!-- 没有图片时保留占位高度，避免首屏布局塌陷 -->
-    <div v-else class="h-full w-full animate-pulse bg-surface-2" />
+    <div v-else class="h-388px w-full animate-pulse bg-surface-2 max-md:h-180px" />
   </div>
 </template>
+
+<style scoped>
+/**
+ * 以下都是**第三方组件的内部结构**样式，只能用 `:deep()` 写，无法用 UnoCSS 类名表达
+ * （PrimeVue 的 `.p-carousel-*` 是组件自己渲染出来的，不在我们的模板里）：
+ *   - 去掉内容区默认内边距，让图片铺满整块 Banner；
+ *   - 默认指示器是压在图片上几乎看不见的深色圆点，老项目是白色条状条 —— 这里换成白条
+ *     （交互逻辑仍由 Carousel 负责，只换外观）。
+ */
+:deep(.p-carousel-content-container),
+:deep(.p-carousel-content),
+:deep(.p-carousel-item) {
+  padding: 0;
+  height: 100%;
+}
+
+:deep(.p-carousel-indicator-list) {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  gap: 6px;
+}
+
+:deep(.p-carousel-indicator-button) {
+  width: 28px;
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.5);
+  transition: background 0.3s;
+}
+
+:deep(.p-carousel-indicator-active .p-carousel-indicator-button) {
+  background: #fff;
+}
+
+@media (max-width: 768px) {
+  :deep(.p-carousel-indicator-button) {
+    width: 18px;
+    height: 4px;
+  }
+}
+</style>

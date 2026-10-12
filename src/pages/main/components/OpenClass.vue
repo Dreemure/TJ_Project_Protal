@@ -5,12 +5,15 @@
  * 主标题 + 课程卡片栅格，首页的「新课推荐 / 精品好课 / 精品新课」共用。
  * 老项目没有 loading 与空状态（接口没回来时区块一片空白），这里补上骨架屏与 Empty。
  */
+import { computed } from 'vue'
+
 import ClassCards from '@/components/ClassCards.vue'
 import Empty from '@/components/Empty.vue'
 import MainTitle from '@/components/MainTitle.vue'
 import type { CourseCardData } from '@/components/types'
+import { useI18n } from '@/locales'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** 区块标题 */
     title?: string
@@ -20,17 +23,27 @@ withDefaults(
     loading?: boolean
   }>(),
   {
-    title: '模块标题',
     data: () => [],
     loading: false,
   },
 )
+
+const { t } = useI18n()
+
+/**
+ * 标题兜底。
+ *
+ * 不能把兜底文案写成 `withDefaults` 的默认值：那份默认值在**模块作用域**求值，
+ * 而 `t()` 只在 `setup()` 里可用。各调用方本来都会传 `title`，
+ * 这里用 computed 兜住「没传」的情况，保持原来的占位语义。
+ */
+const titleText = computed(() => props.title || t('main.moduleTitle'))
 </script>
 
 <template>
   <!-- 老项目用 flex + calc(25% - 15px) 拼 4 列；这里改成栅格，md 以下自动降列 -->
   <div class="pb-40px max-md:pb-24px">
-    <MainTitle class="marg-bt-20" :title="title" />
+    <MainTitle class="marg-bt-20" :title="titleText" />
 
     <!-- 加载中：4 个占位卡（移动端只留 2 个） -->
     <div

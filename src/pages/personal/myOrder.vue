@@ -17,14 +17,21 @@
  * 字段按后端 `OrderPageVO` 取：金额是 `realAmount`（实付）/ `totalAmount`（明细合计），
  * 课程明细在 `details[]` 里（课程名是 `name`）；状态取值 1~6 与后端一致。
  */
+import Checkbox from 'primevue/checkbox'
+import Dialog from 'primevue/dialog'
 import Paginator from 'primevue/paginator'
+import Rating from 'primevue/rating'
+import Textarea from 'primevue/textarea'
 import type { PageState } from 'primevue/paginator'
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useRequest } from 'vue-hooks-plus'
+import { useBoolean, useRequest } from 'vue-hooks-plus'
 
+import { getMyEvaluation, saveEvaluation } from '@/api/evaluation'
 import { cancelOrder, delOrder, getOrderListes } from '@/api/order'
-import { unwrapData } from '@/api/types'
+import type { OrderPageVO } from '@/api/order'
+import { sameId, unwrapData } from '@/api/types'
+import type { Id, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
 import { amountConversion } from '@/utils/tool'
@@ -77,8 +84,10 @@ const {
       pageSize: params.pageSize,
     }),
   {
-    // 分页返回是 `PageDTO<OrderPageVO>`，解包后直接用 `list` / `total`
-    formatResult: unwrapData,
+    // 分页返回是 `PageDTO<OrderPageVO>`，解包后直接用 `list` / `total`；
+    // 显式实例化泛型以打断 options → onError → mutate → useRequest 返回类型的循环推断
+    // （见 docs/typescript-native-bridge.md 第 4 节）
+    formatResult: unwrapData<PageDTO<OrderPageVO>>,
     // 切 tab / 翻页 / 改每页条数后自动重跑（changeTable 里已把页码重置回 1）
     refreshDeps: [() => params.status, () => params.pageNo, () => params.pageSize],
     // 拦截器已统一提示，这里沿用原 catch 的兜底：失败时清空，页面走 Empty 空状态
@@ -104,6 +113,99 @@ const onPage = (event: PageState): void => {
 const isOrderPay = (item: OrderRow): boolean =>
   item.status === 2 || item.status === 4 || item.status === 5
 
+// ---------------- 课程评价 ----------------
+/**
+ * 评价弹窗。
+ *
+ * **为什么弹窗里还要选课程**：一个订单可以包含多门课（`item.details[]`），
+ * 而评价是**按课程**存的（`course_evaluation` 的唯一键是 user_id + course_id）。
+ * 老项目把「评价课程」放在订单行上但没做选择，等于"这个按钮到底评价哪门课"没定义。
+ * 这里：只有一门课时直接锁定，多门课时让用户先选。
+ */
+const [evalDialog, { setTrue: openEvalDialog, setFalse: closeEvalDialog }] = useBoolean(false)
+/** 弹窗里可选的课程（来自当前订单的明细） */
+const evalCourses = ref<OrderDetail[]>([])
+const evalCourseId = ref<Id | undefined>(undefined)
+const evalScore = ref(5)
+const evalContent = ref('')
+const evalAnonymous = ref(false)
+/** 提交中：防止连点重复提交 */
+const [evalSubmitting, { setTrue: startEvalSubmit, setFalse: stopEvalSubmit }] = useBoolean(false)
+
+/** 当前选中的课程（用于显示课程名） */
+const evalCourseName = computed(
+  () => evalCourses.value.find((it) => sameId(it.courseId, evalCourseId.value))?.name ?? '',
+)
+
+/** 打开评价弹窗：带上该订单的课程，并回填"我上次的评价" */
+const openEvaluation = async (item: OrderRow): Promise<void> => {
+  const courses = item.details ?? []
+  if (courses.length === 0) {
+    getToast()?.add({ severity: 'warn', summary: '该订单没有可评价的课程', life: 3000 })
+    return
+  }
+  evalCourses.value = courses
+  // 默认选第一门；多门课时用户可以在弹窗里切换
+  evalCourseId.value = courses[0]?.courseId
+  evalScore.value = 5
+  evalContent.value = ''
+  evalAnonymous.value = false
+  openEvalDialog()
+  // 回填上次的评价：后端是 upsert 语义，已评价过再点就是"改评价"，
+  // 不回填的话用户会以为自己没评过、又把内容重打一遍
+  await loadMyEvaluation()
+}
+
+/** 拉"我对当前选中课程的评价"，有就回填表单 */
+const loadMyEvaluation = async (): Promise<void> => {
+  if (evalCourseId.value === undefined) return
+  try {
+    const res = await getMyEvaluation(evalCourseId.value)
+    // data 为 null = 没评价过，这是正常状态（接口就是这么约定的），不是错误
+    if (res?.code === 200 && res.data) {
+      evalScore.value = res.data.score ?? 5
+      evalContent.value = res.data.content ?? ''
+      evalAnonymous.value = Boolean(res.data.anonymous)
+    }
+  } catch {
+    // 拦截器已统一提示；回填失败不影响重新提交
+  }
+}
+
+/** 切换课程后重新回填 */
+const changeEvalCourse = async (courseId: Id): Promise<void> => {
+  evalCourseId.value = courseId
+  evalScore.value = 5
+  evalContent.value = ''
+  evalAnonymous.value = false
+  await loadMyEvaluation()
+}
+
+/** 提交评价（动作类请求，直接调用接口；后端是 upsert，新建与修改同一个接口） */
+const submitEvaluation = async (): Promise<void> => {
+  if (evalCourseId.value === undefined) {
+    getToast()?.add({ severity: 'warn', summary: '请选择要评价的课程', life: 3000 })
+    return
+  }
+  startEvalSubmit()
+  try {
+    const res = await saveEvaluation({
+      courseId: evalCourseId.value,
+      score: evalScore.value,
+      content: evalContent.value.trim() || undefined,
+      anonymous: evalAnonymous.value,
+    })
+    if (res?.code === 200) {
+      getToast()?.add({ severity: 'success', summary: '评价提交成功', life: 3000 })
+      closeEvalDialog()
+    }
+  } catch {
+    // 拦截器已统一提示
+  } finally {
+    stopEvalSubmit()
+  }
+}
+
 /** 订单状态文案；6 退款时再按明细里的退款状态区分「已退款 / 退款中」 */
 const orderStatus = (item: OrderRow): string => {
   switch (item.status) {
@@ -126,11 +228,6 @@ const orderStatus = (item: OrderRow): string => {
     default:
       return '--'
   }
-}
-
-/** 老项目「评价课程」按钮没有绑定任何行为（占位），这里补一个说明性提示 */
-const notImplemented = (): void => {
-  getToast()?.add({ severity: 'info', summary: '评价功能暂未实现，敬请期待！', life: 3000 })
 }
 
 // ---------------- 取消订单 ----------------
@@ -262,7 +359,7 @@ const goPayment = (item: OrderRow): void => {
                 class="flex w-120px flex-col max-md:(w-full flex-row flex-wrap gap-10px pt-10px)"
               >
                 <div v-if="isOrderPay(item)" class="mb-5px w-full max-md:(mb-0 w-auto)">
-                  <span class="bt bt-round ft-14" @click="notImplemented">评价课程</span>
+                  <span class="bt bt-round ft-14" @click="openEvaluation(item)">评价课程</span>
                 </div>
                 <div class="mb-5px w-full max-md:(mb-0 w-auto)">
                   <span class="bt bt-grey1 bt-round ft-14" @click="goOrderDetails(item)">
@@ -303,5 +400,75 @@ const goPayment = (item: OrderRow): void => {
         </div>
       </template>
     </div>
+
+    <!-- 课程评价：后端是 upsert 语义（同一用户同一课程只有一条），已评价过会回填成"改评价" -->
+    <Dialog
+      :visible="evalDialog"
+      modal
+      :draggable="false"
+      header="评价课程"
+      :style="{ width: '480px' }"
+      @update:visible="closeEvalDialog"
+    >
+      <div class="ft-14">
+        <!-- 一个订单可能有多门课：只有一门时直接锁定，多门时让用户选 -->
+        <div v-if="evalCourses.length > 1" class="mb-16px">
+          <div class="mb-8px text-ink-3">选择课程</div>
+          <div class="flex flex-wrap gap-8px">
+            <span
+              v-for="it in evalCourses"
+              :key="String(it.id)"
+              class="cursor-pointer rounded-4px border border-solid px-10px py-4px text-13px"
+              :class="
+                sameId(it.courseId, evalCourseId)
+                  ? 'border-main text-main'
+                  : 'border-ink-5 text-ink-2'
+              "
+              @click="changeEvalCourse(it.courseId)"
+            >
+              {{ it.name }}
+            </span>
+          </div>
+        </div>
+        <div v-else class="mb-16px text-ink-3">课程：{{ evalCourseName || '--' }}</div>
+
+        <div class="mb-16px flex items-center gap-10px">
+          <span class="text-ink-3">评分</span>
+          <Rating v-model="evalScore" :stars="5" />
+        </div>
+
+        <div class="mb-16px">
+          <div class="mb-8px text-ink-3">评价内容（可只打分不写字）</div>
+          <Textarea
+            v-model="evalContent"
+            :rows="4"
+            :maxlength="512"
+            placeholder="说说这门课哪里好、哪里可以更好～"
+            class="w-full"
+          />
+        </div>
+
+        <div class="flex items-center gap-8px">
+          <Checkbox v-model="evalAnonymous" binary input-id="eval-anonymous" />
+          <label for="eval-anonymous" class="cursor-pointer text-13px text-ink-3">
+            匿名评价（列表里不显示你的昵称与头像）
+          </label>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-10px">
+          <span class="bt bt-round bg-ink-7! text-14px! leading-28px!" @click="closeEvalDialog">
+            取消
+          </span>
+          <span
+            class="bt bt-round text-14px! leading-28px!"
+            :class="evalSubmitting ? 'cursor-not-allowed! opacity-60!' : ''"
+            @click="submitEvaluation"
+          >
+            {{ evalSubmitting ? '提交中…' : '提交评价' }}
+          </span>
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>

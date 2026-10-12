@@ -28,6 +28,7 @@ import { useRoute } from 'vue-router'
 import { useRequest } from 'vue-hooks-plus'
 
 import { getExamDetails } from '@/api/class'
+import type { ExamRecordDetailVO } from '@/api/class'
 import { unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
 import iconRight from '@/assets/icon_right.png'
@@ -73,7 +74,9 @@ const recordIdReady = computed<boolean>(() => {
 
 const { data, loading, mutate } = useRequest(() => getExamDetails(recordId.value), {
   ready: recordIdReady,
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → useRequest 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<ExamRecordDetailVO>,
   // 拦截器已统一提示，这里沿用原 catch 的兜底：失败时清空，页面走 Empty 空状态
   onError: () => mutate(undefined),
 })

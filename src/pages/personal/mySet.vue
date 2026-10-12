@@ -24,13 +24,14 @@
  * （保存成功后重新拉用户信息刷新页面）。
  */
 import axios from 'axios'
+import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import RadioButton from 'primevue/radiobutton'
 import RadioButtonGroup from 'primevue/radiobuttongroup'
 import { computed, reactive, ref } from 'vue'
 import { useBoolean } from 'vue-hooks-plus'
 
-import { getUserInfo, updateUserInfo } from '@/api/user'
+import { getUserInfo, updatePhone, updateUserInfo } from '@/api/user'
 import avatarPlaceholder from '@/assets/icon_touxiang.png'
 import { usePageSeo } from '@/composables/usePageSeo'
 import TableSwitchBar from '@/components/TableSwitchBar.vue'
@@ -88,8 +89,74 @@ const phoneText = computed(() => {
 })
 const emailText = computed(() => store.userInfo.email || '未绑定')
 
-const changeHandle = (): void => {
+/** 登录密码 / 绑定邮箱的修改入口：后端没有对应接口，先给出说明性提示 */
+const notImplemented = (): void => {
   getToast()?.add({ severity: 'info', summary: '功能暂未实现, 请耐心等待！', life: 3000 })
+}
+
+// ---------------- 修改绑定手机号 ----------------
+/**
+ * 换绑手机号。
+ *
+ * 后端契约：`PUT /user/v2/users/phone`（`UpdatePhoneDTO`），身份由网关透传，
+ * 前端只提交新号码。三条前端就能拦掉的错误在这里先拦，省一次往返、提示也更具体：
+ * 格式（后端 `@Pattern` 也会校验）、与当前号码相同、未填写。
+ *
+ * ⚠️ **后端当前不校验短信验证码**（短信通道未接通），只校验格式与是否被占用。
+ * 接入短信后这里要多一步「发送验证码 + 填入」，与注册页的流程一致。
+ */
+const [phoneDialog, { setTrue: openPhoneDialog, setFalse: closePhoneDialog }] = useBoolean(false)
+const newPhone = ref('')
+
+/** 与后端 `RegexConstants.PHONE_PATTERN` 一致；前端只做即时提示，最终以后端校验为准 */
+const PHONE_PATTERN = /^1([38][0-9]|4[579]|5[0-3,5-9]|6[6]|7[0135678]|9[89])\d{8}$/
+
+/**
+ * 只刷新 store 里的用户信息，**不整页 reload**。
+ *
+ * 与「更新信息」那个入口的区别：那边保存后会 `location.reload()`（沿用老项目行为），
+ * 但 reload 会把刚弹出的成功提示一起冲掉。换绑手机号只需要页面上那行「已绑定手机」更新，
+ * 拉一次 `/v2/users/me` 就够，体验也更连贯。
+ */
+const refreshUserInfo = async (): Promise<void> => {
+  const data = await getUserInfo()
+  if (data?.code === 200 && data.data) {
+    store.setUserInfo(data.data)
+  }
+}
+
+const openPhoneEdit = (): void => {
+  // 每次打开都清空，避免把上一次输到一半的号码带进来
+  newPhone.value = ''
+  openPhoneDialog()
+}
+
+const submitPhone = async (): Promise<void> => {
+  const phone = newPhone.value.trim()
+  if (!phone) {
+    getToast()?.add({ severity: 'warn', summary: '请输入新的手机号', life: 3000 })
+    return
+  }
+  if (!PHONE_PATTERN.test(phone)) {
+    getToast()?.add({ severity: 'warn', summary: '手机号格式不正确', life: 3000 })
+    return
+  }
+  if (phone === store.userInfo.cellPhone) {
+    getToast()?.add({ severity: 'warn', summary: '新手机号与当前绑定的一致', life: 3000 })
+    return
+  }
+  try {
+    const res = await updatePhone(phone)
+    if (res?.code === 200) {
+      getToast()?.add({ severity: 'success', summary: '手机号修改成功', life: 3000 })
+      closePhoneDialog()
+      // 重新拉用户信息：换绑后 username 也跟着变了（后端把两者一起改），
+      // 不刷新的话页面上还显示旧号码
+      await refreshUserInfo()
+    }
+  } catch {
+    // 拦截器已统一提示（号码被占用等业务错误也走这里）
+  }
 }
 
 // ---------------- 头像上传 ----------------
@@ -283,17 +350,50 @@ const updateUserInfoHandle = async (): Promise<void> => {
       <div v-else class="pd-tp-30 ft-14">
         <div class="fx-sb divider-b leading-69px max-md:(flex-wrap gap-y-8px leading-40px)">
           <div><span class="marg-rt-10">登录密码</span> 当前密码强度：</div>
-          <span class="font-bt" @click="changeHandle">修改</span>
+          <span class="font-bt" @click="notImplemented">修改</span>
         </div>
         <div class="fx-sb divider-b leading-69px max-md:(flex-wrap gap-y-8px leading-40px)">
           <div><span class="marg-rt-10">绑定手机</span> 已绑定手机：{{ phoneText }}</div>
-          <span class="font-bt" @click="changeHandle">修改</span>
+          <span class="font-bt" @click="openPhoneEdit">修改</span>
         </div>
         <div class="fx-sb divider-b leading-69px max-md:(flex-wrap gap-y-8px leading-40px)">
           <div><span class="marg-rt-10">绑定邮箱</span> 已绑定邮箱：{{ emailText }}</div>
-          <span class="font-bt" @click="changeHandle">去解绑</span>
+          <span class="font-bt" @click="notImplemented">去解绑</span>
         </div>
       </div>
     </div>
+
+    <!-- 修改绑定手机号：后端当前不校验短信验证码，只校验格式与是否被占用 -->
+    <Dialog
+      :visible="phoneDialog"
+      modal
+      :draggable="false"
+      header="修改绑定手机号"
+      :style="{ width: '420px' }"
+      @update:visible="closePhoneDialog"
+    >
+      <div class="ft-14 text-dim-1">
+        <p class="mb-12px">当前绑定：{{ phoneText }}</p>
+        <InputText
+          v-model="newPhone"
+          type="tel"
+          :maxlength="11"
+          placeholder="请输入新的手机号"
+          class="w-full"
+          @keyup.enter="submitPhone"
+        />
+        <p class="mt-8px text-12px text-ink-3">
+          修改后登录账号（用户名）会同步变更为新手机号，下次请用新号码登录。
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-10px">
+          <span class="bt bt-round bg-ink-7! text-14px! leading-28px!" @click="closePhoneDialog">
+            取消
+          </span>
+          <span class="bt bt-round text-14px! leading-28px!" @click="submitPhone">确定</span>
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>

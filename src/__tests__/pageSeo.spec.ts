@@ -16,6 +16,8 @@ import { describe, expect, it } from 'vite-plus/test'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, h, nextTick, type Component } from 'vue'
 
+import { i18n } from '../locales'
+
 /** 真实路由表片段：只需覆盖被挂载页面用到的路径与查询参数 */
 const ROUTES = [
   '/',
@@ -57,9 +59,11 @@ async function mountPage(page: Component, initialPath = '/') {
   // 页面已经是真实实现，会用到 pinia store（用户态 / dataCache / language）
   // 与 PrimeVue 组件（InputText 等），不装插件会抛 "no active Pinia" /
   // "Cannot read properties of undefined (reading 'config')"。
+  // i18n 同样必需：页面文案走 `useI18n()`，不装会抛
+  // "SyntaxError: Need to install with `app.use` function"（与 layouts.spec.ts 同理）。
   const wrapper = mount(page, {
     global: {
-      plugins: [head, router, createPinia(), PrimeVue, ToastService, ConfirmationService],
+      plugins: [head, router, createPinia(), i18n, PrimeVue, ToastService, ConfirmationService],
     },
   })
   await flushHead(head)

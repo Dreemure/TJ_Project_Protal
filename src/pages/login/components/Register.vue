@@ -19,11 +19,15 @@ import { useBoolean, useCounter, useInterval, useTimeout } from 'vue-hooks-plus'
 import InputText from 'primevue/inputtext'
 
 import { userRegist, verifycode } from '@/api/user'
+import { useI18n } from '@/locales'
 import { getToast } from '@/utils/primevue-feedback'
 
 const emit = defineEmits<{
   (e: 'goHandle', act: 'pass'): void
 }>()
+
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 /** 手机号正则：与老项目一致 */
 const PHONE_REG = /^(13[0-9]|14[01456879]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])\d{8}$/
@@ -73,9 +77,9 @@ useTimeout(() => {
 
 /** 字段级错误文案 */
 const errors = computed<{ cellPhone: string; password: string; code: string }>(() => ({
-  cellPhone: PHONE_REG.test(fromData.cellPhone.trim()) ? '' : '请输入正确的手机号',
-  password: fromData.password ? '' : '请输入密码',
-  code: fromData.code.trim() ? '' : '请输入短信验证码',
+  cellPhone: PHONE_REG.test(fromData.cellPhone.trim()) ? '' : t('login.phoneInvalid'),
+  password: fromData.password ? '' : t('login.passwordPlaceholder'),
+  code: fromData.code.trim() ? '' : t('login.smsCodeRequired'),
 }))
 
 /** 发送中：模板用它禁用按钮，同时防连点重复发短信 */
@@ -92,8 +96,8 @@ const verifycodeHandle = async (): Promise<void> => {
   if (!PHONE_REG.test(fromData.cellPhone.trim())) {
     getToast()?.add({
       severity: 'error',
-      summary: '提示',
-      detail: '请输入正确的手机号',
+      summary: t('common.tip'),
+      detail: t('login.phoneInvalid'),
       life: 3000,
     })
     return
@@ -106,8 +110,8 @@ const verifycodeHandle = async (): Promise<void> => {
 
     getToast()?.add({
       severity: 'success',
-      summary: '成功',
-      detail: '验证码发送成功',
+      summary: t('common.success'),
+      detail: t('login.codeSent'),
       life: 3000,
     })
     setCountdown(COUNTDOWN_SECONDS)
@@ -144,8 +148,8 @@ const submitForm = async (): Promise<void> => {
     if (res?.code !== 200) {
       getToast()?.add({
         severity: 'error',
-        summary: '注册失败',
-        detail: res?.msg ?? '注册失败，请稍后重试',
+        summary: t('login.registerFailed'),
+        detail: res?.msg ?? t('login.registerError'),
         life: 3000,
       })
       return
@@ -153,8 +157,8 @@ const submitForm = async (): Promise<void> => {
 
     getToast()?.add({
       severity: 'success',
-      summary: '成功',
-      detail: '注册成功！请登录',
+      summary: t('common.success'),
+      detail: t('login.registerSuccess'),
       life: 3000,
     })
     // 与老项目一致：提示后短暂停顿再切回登录态
@@ -177,7 +181,7 @@ const goLogin = (): void => {
     <div class="mb-16px">
       <InputText
         v-model="fromData.cellPhone"
-        placeholder="请输入手机号"
+        :placeholder="t('login.phonePlaceholder')"
         class="h-40px w-full text-14px"
       />
       <small v-if="submitted && errors.cellPhone" class="text-12px text-danger">
@@ -189,7 +193,7 @@ const goLogin = (): void => {
       <InputText
         v-model="fromData.password"
         type="password"
-        placeholder="请输入密码"
+        :placeholder="t('login.passwordPlaceholder')"
         class="h-40px w-full text-14px"
       />
       <small v-if="submitted && errors.password" class="text-12px text-danger">
@@ -201,7 +205,7 @@ const goLogin = (): void => {
       <div class="flex items-center gap-10px">
         <InputText
           v-model="fromData.code"
-          placeholder="请确认短信验证码"
+          :placeholder="t('login.smsCodePlaceholder')"
           class="h-40px min-w-0 flex-1 text-14px"
         />
         <span
@@ -209,7 +213,7 @@ const goLogin = (): void => {
           :class="{ 'bt-dis': countdown > 0 || sending }"
           @click="verifycodeHandle"
         >
-          {{ countdown > 0 ? `${countdown}s` : '发送验证码' }}
+          {{ countdown > 0 ? `${countdown}s` : t('login.sendCode') }}
         </span>
       </div>
       <small v-if="submitted && errors.code" class="text-12px text-danger">
@@ -218,9 +222,9 @@ const goLogin = (): void => {
     </div>
 
     <div class="bt mb-15px" :class="{ 'bt-dis': loading }" @click="submitForm">
-      {{ loading ? '注册中…' : '注册' }}
+      {{ loading ? t('login.registering') : t('login.registerButton') }}
     </div>
 
-    <div class="text-center font-bt" @click="goLogin">去登录</div>
+    <div class="text-center font-bt" @click="goLogin">{{ t('login.goLogin') }}</div>
   </div>
 </template>

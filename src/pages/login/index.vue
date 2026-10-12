@@ -13,6 +13,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { usePageSeo } from '@/composables/usePageSeo'
+import { useI18n } from '@/locales'
 import LoginPass from './components/LoginPass.vue'
 import LoginPhone from './components/LoginPhone.vue'
 import Register from './components/Register.vue'
@@ -20,6 +21,9 @@ import Register from './components/Register.vue'
 type LoginAct = 'pass' | 'phone' | 'register'
 
 const route = useRoute()
+
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 /** 当前登录方式 */
 const act = ref<LoginAct>('pass')
@@ -87,7 +91,7 @@ usePageSeo({
             :class="act === 'pass' ? 'relative font-600 text-ink' : ''"
             @click="changeLoginType('pass')"
           >
-            账号登录
+            {{ t('login.passLogin') }}
             <span
               v-if="act === 'pass'"
               class="absolute bottom-0 left-1/2 h-4px w-33px -translate-x-1/2 rounded-4px bg-main"
@@ -98,7 +102,7 @@ usePageSeo({
             :class="act === 'phone' ? 'relative font-600 text-ink' : ''"
             @click="changeLoginType('phone')"
           >
-            短信登录
+            {{ t('login.phoneLogin') }}
             <span
               v-if="act === 'phone'"
               class="absolute bottom-0 left-1/2 h-4px w-33px -translate-x-1/2 rounded-4px bg-main"
@@ -107,7 +111,7 @@ usePageSeo({
         </div>
 
         <!-- 注册标题 -->
-        <div v-else class="text-center font-600 text-ink">注 册</div>
+        <div v-else class="text-center font-600 text-ink">{{ t('login.registerTitle') }}</div>
 
         <!-- 账号密码登录 -->
         <LoginPass v-if="act === 'pass'" @go-handle="goHandle" />

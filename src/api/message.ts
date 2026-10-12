@@ -66,10 +66,20 @@ export interface MessageVO {
    */
   bizId?: Id | null
   /**
-   * 跳转目标的业务类型，对应后端 `UserInboxDTO#bizType`：如 `QA` / `NOTE` / `COURSE`；
+   * 跳转目标的业务类型，对应后端 `UserInboxDTO#bizType`：如 `QA` / `COURSE` / `LEARNING`；
    * 系统通知为空。页面按它决定跳转落点（见 myMessage.vue 的 `BIZ_ROUTE`）。
    */
   bizType?: string | null
+  /**
+   * 跳转目标的**附加参数**，对应后端 `UserInboxDTO#bizExt`。
+   *
+   * 为什么需要它：`bizId` + `bizType` 只能表达「跳到一个对象」，但有些落点要**两个**值 ——
+   * 典型是 `LEARNING`（学习页）需要「课程 id + 小节 id」才能直接定位到那条笔记所在的小节，
+   * 而 `bizId` 只有一个。约定：主 id 放 `bizId`，第二个值放这里，
+   * 具体怎么用由 `bizType` 决定（见 `myMessage.vue` 的 `BIZ_EXT_AS_SECTION`）。
+   * 不需要附加参数的落点为空。
+   */
+  bizExt?: string | null
   /** 发送者昵称；系统消息（publisher=0）时为缺失 */
   senderName?: string
   /** 发送者头像；系统消息时为缺失 */

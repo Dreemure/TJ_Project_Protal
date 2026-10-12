@@ -18,10 +18,14 @@ import couponBg from '@/assets/bg_yhq1.png'
 import Breadcrumb from '@/components/Breadcrumb.vue'
 import Empty from '@/components/Empty.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
+import { useI18n } from '@/locales'
 import type { CouponItem } from '@/pages/main/types/coupon'
 import { getToast } from '@/utils/primevue-feedback'
 
 const router = useRouter()
+
+// 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
+const { t } = useI18n()
 
 /** 面额区背景是设计稿切图（左边缘做了缺口造型），卡片左边框要去掉，否则会多出一条直线 */
 const bgStyle = { backgroundImage: `url(${couponBg})` }
@@ -42,7 +46,7 @@ const rateOf = (item: CouponItem): number => item.discountValue / 10
  * 后端不可用或字段缺失时给一个安全文案兜底。
  */
 const termText = (item: CouponItem): string => {
-  if (item.termDays) return `${item.termDays}天`
+  if (item.termDays) return t('main.termDays', { count: item.termDays })
 
   const end = dayjs(item.termEndTime)
   if (item.termEndTime && end.isValid()) {
@@ -50,7 +54,7 @@ const termText = (item: CouponItem): string => {
     return end.format('YYYY-MM-DD HH:mm:ss')
   }
 
-  return '长期有效'
+  return t('main.longTermValid')
 }
 
 /** 接口返回的 CouponVO 字段已经够用，这里只把缺省值补齐成模板要的 CouponItem */
@@ -158,8 +162,8 @@ const receiveCoupon = async (item: CouponItem): Promise<void> => {
     if (res?.code !== 200) return
     getToast()?.add({
       severity: 'success',
-      summary: '提示',
-      detail: '优惠券领取成功!',
+      summary: t('common.tip'),
+      detail: t('main.couponReceived'),
       life: 3000,
     })
     // 老项目是 await getCollectableCouponData()：等列表刷完，按钮状态跟着更新
@@ -178,7 +182,7 @@ const goSearch = (): void => {
 <template>
   <div>
     <div class="container">
-      <Breadcrumb data="优惠券" />
+      <Breadcrumb :data="t('main.coupon')" />
     </div>
 
     <!-- 白底面板：容器自带左右安全边距，这里再套一层内边距（老项目是 50px 50px 20px） -->
@@ -193,7 +197,7 @@ const goSearch = (): void => {
           />
         </div>
 
-        <Empty v-else-if="couponData.length === 0" desc="暂无可领取的优惠券" />
+        <Empty v-else-if="couponData.length === 0" :desc="t('main.emptyCoupon')" />
 
         <div v-else class="flex flex-wrap justify-between">
           <div
@@ -208,7 +212,7 @@ const goSearch = (): void => {
             >
               <div v-if="isDiscountCoupon(item)">
                 <em class="not-italic text-24px ft-wt-600 md:text-42px">{{ rateOf(item) }}</em>
-                折
+                {{ t('main.discountUnit') }}
               </div>
               <div v-else>
                 ￥
@@ -223,11 +227,11 @@ const goSearch = (): void => {
             >
               <div class="marg-bt-15 text-16px ft-wt-500 md:text-20px">{{ item.name }}</div>
               <div>
-                <em class="not-italic ft-cl-des">适用平台：</em>
-                {{ item.specific ? '指定课程' : '全部课程' }}
+                <em class="not-italic ft-cl-des">{{ t('main.applicablePlatform') }}</em>
+                {{ item.specific ? t('main.specifiedCourse') : t('main.allCourses') }}
               </div>
               <div>
-                <em class="not-italic ft-cl-des">有效日期：</em>
+                <em class="not-italic ft-cl-des">{{ t('main.validDate') }}</em>
                 {{ termText(item) }}
               </div>
             </div>
@@ -239,17 +243,17 @@ const goSearch = (): void => {
                 class="bt h-40px w-104px! rounded-20px! leading-40px!"
                 @click="goSearch"
               >
-                去使用
+                {{ t('main.useNow') }}
               </span>
               <span
                 v-else-if="item.available"
                 class="bt h-40px w-104px! rounded-20px! leading-40px!"
                 @click="receiveCoupon(item)"
               >
-                立即领取
+                {{ t('main.receiveNow') }}
               </span>
               <span v-else class="bt bt-grey h-40px w-104px! rounded-20px! leading-40px!">
-                已领完
+                {{ t('main.soldOut') }}
               </span>
             </div>
           </div>

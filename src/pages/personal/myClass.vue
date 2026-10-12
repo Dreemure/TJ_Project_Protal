@@ -24,7 +24,7 @@ import { useBoolean, useRequest } from 'vue-hooks-plus'
 
 import { creatPlans, delMyClass, getMyLearning, getMyPlan, getMylessons } from '@/api/class'
 import { unwrapData } from '@/api/types'
-import type { Id } from '@/api/types'
+import type { ApiResponse, Id } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
 import { getToast } from '@/utils/primevue-feedback'
@@ -34,6 +34,8 @@ import ClassCards from './components/ClassCards.vue'
 import PlanTable from './components/PlanTable.vue'
 import { PERSONAL_SEO } from './seo'
 import type { MyClassItem, PlanItem } from './types/myClass'
+import type { PageDTO } from '@/api/types'
+import type { LearningPlanPageVO, LearningLessonVO } from '@/api/class'
 
 // SEO 文案集中在 ./seo.ts，页面只取自己那一份，避免 12 个页面重复维护同一套文案
 const seo = PERSONAL_SEO.myClass
@@ -56,16 +58,26 @@ interface PlanHandlePayload {
 }
 
 // ---------------- 最近学习 ----------------
+/**
+ * 先声明 `mutateLearning` 再解构赋值：`onError` 里引用了同一次解构出来的 `mutate`，
+ * 直接解构会让 options → onError → mutate → useRequest 返回类型形成循环推断，
+ * tsgo 会把 data 推成 `{}`。前置声明（参数类型与实参 `null` 一致）即可打断循环。
+ * `formatResult` 的入参显式标成 `ApiResponse<LearningLessonVO>`，
+ * 避免 tsgo 在循环里把 `res` 推成服务的联合返回类型。
+ */
+let mutateLearning: (data?: LearningLessonVO | null) => void = () => {}
 const {
   data: learningResult,
   loading: learningLoading,
-  mutate: mutateLearning,
+  mutate: __mutateLearning,
 } = useRequest(() => getMyLearning(), {
   // 后端返回的是单个对象 `LearningLessonVO`（没有在学课程时字段为空）
-  formatResult: (res) => unwrapData(res) ?? null,
+  formatResult: (res: ApiResponse<LearningLessonVO>): LearningLessonVO | null =>
+    unwrapData(res) ?? null,
   // 拦截器已统一提示，这里沿用原 catch 的兜底
   onError: () => mutateLearning(null),
 })
+mutateLearning = __mutateLearning
 
 const learningData = computed<MyClassRow | null>(() => learningResult.value ?? null)
 
@@ -77,7 +89,9 @@ const {
   mutate: mutatePlan,
 } = useRequest(() => getMyPlan(), {
   // `LearningPlanPageVO` 继承 PageDTO，另外带本周统计（weekFinished / weekTotalPlan / weekPoints）
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<LearningPlanPageVO>,
   // 拦截器已统一提示，这里沿用原 catch 的兜底
   onError: () => mutatePlan(undefined),
 })
@@ -95,7 +109,9 @@ const {
   mutate: mutateMyClass,
 } = useRequest(() => getMylessons(), {
   // 分页返回是 `PageDTO<LearningLessonVO>`
-  formatResult: unwrapData,
+  // 显式实例化泛型：打断 options → onError → mutate → 返回类型的循环推断，
+  // 否则 tsgo 会把 data 推成 {}（见 docs/typescript-native-bridge.md 第 4 节）
+  formatResult: unwrapData<PageDTO<LearningLessonVO>>,
   // 拦截器已统一提示，这里沿用原 catch 的兜底
   onError: () => mutateMyClass(undefined),
 })

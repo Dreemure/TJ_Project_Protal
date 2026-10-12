@@ -25,6 +25,7 @@ import {
   addNotes,
   delNote,
   getAllNotes,
+  likeNote,
   notesGathers,
   unNotesGathers,
   updateNotes,
@@ -180,6 +181,31 @@ const delNoteHandle = async (item: NoteRecord): Promise<void> => {
 }
 
 /**
+ * 点赞 / 取消点赞（动作类请求，直接调用接口）。
+ *
+ * 真实契约是 tj-remark 的 `POST /remark/v2/likes`（`bizType='NOTE'`，用 `liked` 布尔区分点赞/取消），
+ * 见 `@/api/notes` 的 `likeNote`。
+ *
+ * **为什么这里可以本地加减 `likedTimes`**：点赞数由 remark 的 `GetLikedTimes` 实时查
+ * 点赞集合的基数（SCARD）返回 —— 点一下赞，真实值就是 +1，本地同步加减与后端一致。
+ * （早期该字段后端恒为 null，那时本地加减会显示假数字，所以刻意不做；现在前提已经不成立。）
+ */
+const likedHandle = async (item: NoteRecord): Promise<void> => {
+  const liked = !item.liked
+  try {
+    const res = await likeNote(item.id, liked)
+    if (res?.code === 200) {
+      item.liked = liked
+      // 兜底 0 避免 NaN；取消点赞时不允许减到负数
+      const times = item.likedTimes ?? 0
+      item.likedTimes = liked ? times + 1 : Math.max(0, times - 1)
+    }
+  } catch {
+    // 拦截器已统一提示
+  }
+}
+
+/**
  * 只有自己的笔记才显示编辑/删除。
  * `authorId` 与 store 里的用户 id 都可能是字符串（雪花号）或数字，用 sameId 比较。
  */
@@ -247,6 +273,10 @@ const isMine = (item: NoteRecord): boolean =>
               <span v-else @click="gathersHandle(item)">
                 <i class="iconfont zhy-a-ico-caiji2x relative top-2px text-18px" />
                 {{ item.isGathered ? '已采集' : '采集' }}
+              </span>
+              <!-- 点赞：学习页原先漏了这个入口（只能在课程详情页点赞），这里补齐 -->
+              <span :class="item.liked ? 'text-main' : ''" @click="likedHandle(item)">
+                <i class="pi pi-thumbs-up mr-4px" /> 点赞 {{ item.likedTimes ?? 0 }}
               </span>
               <span v-if="isMine(item)" @click="delNoteHandle(item)">
                 <i class="iconfont zhy-a-icon-delete22x relative top-3px text-23px" /> 删除
