@@ -31,6 +31,8 @@ export default defineConfig({
       //   · CI 的 quality 任务在 build **之前**跑，检查的是仓库里那份 —— 一旦有人提交了
       //     构建后的版本，CI 就永远是红的（这正是它之前报错的原因）。
       // 它仍然要留在仓库里（`vue-tsc` 的类型检查依赖它），只是不参与格式化。
+      // 生成器自己还会写一行 `// oxfmt-ignore`，这里是第二道保险。
+      // 同类问题与排查步骤见 docs/continuous-integration.md 的 §5.4。
       'typed-router.d.ts',
     ],
   },

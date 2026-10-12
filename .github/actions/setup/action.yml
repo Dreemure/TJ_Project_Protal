@@ -6,6 +6,12 @@
 #
 # ⚠️ 调用方必须先 `actions/checkout`：复合 Action 的代码在**当前仓库**里，
 #    没有 checkout 就找不到 `./.github/actions/setup`。
+#
+# ⚠️ 版本号只有一个来源：**调用方传进来的 inputs**。
+#    本文件里的 default 只是"单独用这个 action 时"的兜底，
+#    workflow 里一律显式传 `${{ env.NODE_VERSION }}` / `${{ env.PNPM_VERSION }}`。
+#    以前这里是硬编码字面量，而 workflow 顶层又有一份同名 env —— 两份值一旦不同步，
+#    CI 会静默按 action 里那份跑，正是下面 pnpm/action-setup 升级事故的同类隐患。
 
 name: 安装 Node / pnpm / 依赖
 description: 检出代码后的统一准备步骤（各 job 共用，避免重复）
@@ -16,15 +22,21 @@ inputs:
     required: false
     default: '24'
   pnpm-version:
-    description: pnpm 版本（与 package.json 的 packageManager 保持一致）
+    description: pnpm 版本（与 package.json 的 devEngines.packageManager 保持一致）
     required: false
     default: '12.10.1'
 
 runs:
   using: composite
   steps:
+    # ⚠️ 必须 `@v6`（本仓库用 pnpm 12，v4 的年代还没有 v11/v12 的 `devEngines.packageManager`）。
+    #    Vite+ 官方文档给出的写法也是 `pnpm/action-setup@v6`（见 node_modules/vite-plus/docs/guide/ci.md）。
+    #    用 v4 时它会去 package.json 找 `packageManager` —— 本仓库用的是新字段
+    #    `devEngines.packageManager`，找不到就直接 `setFailed`，表现为**三个 job 一起在 setup 挂掉**，
+    #    日志里只有一句「No pnpm version is specified」，看起来"什么都没干就红了"。
+    #    这里传了 `version` 能绕开那次探测，但版本本身仍然必须跟上。
     - name: 安装 pnpm
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@v6
       with:
         version: ${{ inputs.pnpm-version }}
 
@@ -36,8 +48,27 @@ runs:
         cache: pnpm
 
     # 复合 Action 里每一步都必须显式写 shell，否则报「shell 未指定」
+    #
+    # 先跑 `pnpm install --frozen-lockfile`，失败时给出一条能直接照做的提示：
+    # 这个失败的真实原因 99% 是「改了 package.json 但没提交新的 pnpm-lock.yaml」，
+    # 但 pnpm 只会打印 ERR_PNPM_OUTDATED_LOCKFILE 加一屏调用栈，
+    # 不看 pnpm 源码根本不知道要干什么。这里把它翻译成人话再退出。
     - name: 安装依赖
       shell: bash
-      # --frozen-lockfile：lock 与 package.json 不一致时**直接失败**，
-      # 而不是悄悄改 lock 后跑出一个"本地不会出现"的依赖树
-      run: pnpm install --frozen-lockfile
+      run: |
+        if ! pnpm install --frozen-lockfile; then
+          echo "::error title=依赖安装失败::pnpm install --frozen-lockfile 失败。绝大多数情况是 pnpm-lock.yaml 与 package.json 不一致（改了依赖但没提交新的 lock 文件）。本地执行 \`pnpm install\` 后把 pnpm-lock.yaml 一起提交即可。"
+          exit 1
+        fi
+
+    # 把实际生效的版本打出来。
+    # 为什么值得单独一步：版本不一致的表现往往是"某个命令参数不存在"这种间接错误，
+    # 有这一行日志就能一眼排除"CI 跑的到底是哪个 Node / pnpm"，省掉一整轮猜测。
+    - name: 打印工具链版本
+      shell: bash
+      run: |
+        echo "node  $(node --version)"
+        echo "pnpm  $(pnpm --version)"
+        # `vp toolchain` 输出 Vite+ 及其各子工具（vite / vitest / oxlint …）的版本关系。
+        # 这里只用它证明 vp 本身可用；个别子工具显示 Not found 属正常（没用到就不装）。
+        pnpm exec vp toolchain 2>/dev/null | head -n 20 || echo "（vp 不可用）"

@@ -24,10 +24,56 @@
 
     <!-- ===== Favicon ===== -->
     <link rel="icon" href="/favicon.ico" />
+
+    <!--
+    ===== 首屏关键样式（必须内联，且必须在任何 JS 之前）=====
+
+    为什么需要它：这是个纯 CSR 的 SPA —— `dist/index.html` 里只有一个 `<script>`，
+    真正的样式（UnoCSS 产物、base.scss、PrimeVue 主题）都是**由 JS 注入**的。
+    于是从「HTML 解析完」到「模块执行、样式注入」之间有一个窗口，页面会以
+    **浏览器默认样式**（白底、默认字体、无 reset 的外边距）短暂呈现 ——
+    看起来就是"原始 HTML 样式"。dev 下这个窗口更明显，因为样式是一个个模块陆续注入的。
+
+    这里只放**首屏一定会用到、且不依赖任何工具类**的最小集合：背景色、字体、reset 里最关键的两条。
+    它不替代 UnoCSS / base.scss，只是在它们到位之前先把"底色和字体"定住，消除白闪。
+    ⚠️ 改 :root 的色板时（src/assets/scss/base.scss）这里的两个色值要一起改 ——
+       CSS 变量在这里不可用，因为定义变量的那个文件此刻还没加载。
+  -->
+    <style>
+      html {
+        /* 与 base.scss 的 html,body 保持一致 */
+        background-color: #eef0f4;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue',
+          Helvetica, Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        color: #19232b;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #eef0f4;
+        color: #19232b;
+      }
+      /* 图片默认不撑破容器（与 UnoCSS preflights 一致），避免未挂载时大图把布局顶开 */
+      img {
+        max-width: 100%;
+      }
+      /*
+        v-cloak：Vue 挂载后会移除这个属性。
+        本项目没有使用模板插值（`{{ }}`）所以不存在"闪现花括号"的问题，
+        这里只是为了在挂载前给 #app 留一个占位高度，避免内容突然从 0 跳到整屏。
+      */
+      [v-cloak] {
+        display: block;
+      }
+    </style>
   </head>
 
   <body>
-    <div id="app"></div>
+    <div id="app" v-cloak></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
