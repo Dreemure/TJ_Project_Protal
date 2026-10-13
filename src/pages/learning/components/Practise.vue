@@ -226,7 +226,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-[calc(100vh-60px)] bg-black p-30px max-md:(h-auto flex-col p-15px)">
+  <div
+    class="flex h-[calc(100vh-var(--header-height))] bg-black p-30px max-md:(h-auto flex-col p-15px)"
+  >
     <!-- 答题卡 -->
     <div class="mr-20px h-max w-188px bg-white p-15px max-md:(mb-15px w-full)">
       <div class="mb-20px text-14px text-ink">答题卡</div>

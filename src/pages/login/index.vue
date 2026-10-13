@@ -64,7 +64,7 @@ usePageSeo({
 </script>
 
 <template>
-  <div class="relative min-h-[calc(100vh-60px)] w-full overflow-hidden bg-surface">
+  <div class="relative min-h-[calc(100vh-var(--header-height))] w-full overflow-hidden bg-surface">
     <!-- 背景视频：纯装饰，移动端隐藏 -->
     <video
       autoplay
