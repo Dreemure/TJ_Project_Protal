@@ -9,7 +9,7 @@
  * 三个下拉开关用 useBoolean，两份「取来渲染」的头部数据（课程分类、我正在学习）用 useRequest；
  * 用户信息属于「登录后按 token 换一次」的条件请求，结果只写 store，直接调接口即可。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBoolean, useRequest } from 'vue-hooks-plus'
 
@@ -28,6 +28,7 @@ import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import { useI18n } from '@/locales'
 import { useDataCacheStore } from '@/stores/dataCache'
 import { useUserStore } from '@/stores/user'
+import { createAnimationScope, type AnimationScope } from '@/utils/animation'
 import { getToast } from '@/utils/primevue-feedback'
 
 // 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
@@ -262,11 +263,171 @@ watch(
   },
   { immediate: true },
 )
+
+// ============================================================
+//  头部的鼠标视差（"差分"效果）
+// ============================================================
+
+/**
+ * <h3>这是什么效果</h3>
+ * <p>头部比导航栏本身更高，多出来的那一层放若干装饰元素（光斑 / 点阵 / 圆环 / 小色块）。
+ * 鼠标在头部里移动时，这些元素**按各自的"景深"以不同幅度跟着动** ——
+ * 近的动得多、远的动得少，于是它们之间产生**相对位移**（这就是"差分"）。
+ * 单看每个元素都只是平移，但它们错开之后就形成了层次感。</p>
+ *
+ * <h3>几个刻意的取舍</h3>
+ * <ul>
+ *   <li><b>不用 GSAP tween，用 rAF + 缓动逼近</b>：鼠标每动一下就建一个 tween 会产生
+ *       大量短命对象，快速划动时容易堆起来。改成"目标值 + 每帧逼近"，只写 `gsap.set`，
+ *       开销恒定且**跟手带一点拖尾**（更有质感）。</li>
+ *   <li><b>追平就停</b>：`Math.abs(tx - cx)` 收敛到阈值以下就退出 rAF，
+ *       不做常驻循环 —— 静止时一个字节的 CPU 都不该占。</li>
+ *   <li><b>装饰层 `pointer-events: none`</b>：它盖在导航栏下面（z-index 更低），
+ *       绝不拦截点击。</li>
+ *   <li><b>不用 `overflow: hidden` 裁头部</b>：头部里有分类下拉与学习中心两个**浮层**，
+ *       它们是 `absolute` 且超出头部边界（`top-50px`）。在 header 上裁会把浮层一起裁掉 ——
+ *       这是个很隐蔽的破坏。裁剪只加在装饰层自己身上。</li>
+ *   <li><b>滚动后收起</b>：头部是 `sticky top-0`，永久多占 56px 会压缩正文可视区。
+ *       滚过 24px 就把装饰层收掉、回到 60px，兼顾"好看"与"不碍事"。</li>
+ * </ul>
+ */
+
+/** 视差容器（同时是 GSAP 作用域根） */
+const headerRef = ref<HTMLElement | null>(null)
+/** 是否已滚动（收起态） */
+const isCompact = ref(false)
+
+let scope: AnimationScope | null = null
+/** 带 `data-depth` 的装饰元素 */
+let decorEls: HTMLElement[] = []
+let rafId = 0
+/** 归一化目标位移（-1~1，鼠标位置映射而来） */
+let tx = 0
+let ty = 0
+/** 缓动后的当前值（逼近 tx/ty，产生拖尾） */
+let cx = 0
+let cy = 0
+
+/** 深度 1 的元素在满偏时的位移（px）。横向比纵向大，因为头部是扁的 */
+const AMP_X = 30
+const AMP_Y = 16
+/** 每帧逼近比例。0.12 在 60fps 下约 0.2s 追平 —— 再大就"贴脸"、再小就"发飘" */
+const FOLLOW = 0.12
+/** 收敛阈值：低于它就不再排帧 */
+const EPSILON = 0.002
+
+const tick = (): void => {
+  rafId = 0
+  if (!scope) return
+  cx += (tx - cx) * FOLLOW
+  cy += (ty - cy) * FOLLOW
+  for (const el of decorEls) {
+    const depth = Number(el.dataset.depth ?? '1')
+    scope.gsap.set(el, { x: -cx * AMP_X * depth, y: -cy * AMP_Y * depth })
+  }
+  if (Math.abs(tx - cx) > EPSILON || Math.abs(ty - cy) > EPSILON) {
+    rafId = requestAnimationFrame(tick)
+  }
+}
+
+const scheduleTick = (): void => {
+  if (!rafId) rafId = requestAnimationFrame(tick)
+}
+
+const onPointerMove = (event: PointerEvent): void => {
+  const el = headerRef.value
+  // 减弱动效时整个跳过：装饰元素静止在 CSS 终态，不影响任何功能
+  if (!el || !scope || scope.reduced) return
+  const rect = el.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) return
+  // 映射到 -1~1：鼠标在左半边为负、右半边为正；中心为 0
+  tx = ((event.clientX - rect.left) / rect.width) * 2 - 1
+  ty = ((event.clientY - rect.top) / rect.height) * 2 - 1
+  scheduleTick()
+}
+
+/**
+ * 鼠标离开头部时**回正**，而不是停在偏移位置。
+ *
+ * <p>不回正的话，快速把鼠标甩出头部会让装饰层"歪着卡住" ——
+ * 下次进来时看起来像是它自己漂移了。</p>
+ */
+const onPointerLeave = (): void => {
+  tx = 0
+  ty = 0
+  scheduleTick()
+}
+
+/** 滚动到一定程度就收起装饰层（头部回到 60px） */
+const onScroll = (): void => {
+  isCompact.value = window.scrollY > 24
+}
+
+onMounted(async () => {
+  onScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
+
+  scope = await createAnimationScope(headerRef.value)
+  // await 期间组件可能已被卸载
+  if (!scope) {
+    window.removeEventListener('scroll', onScroll)
+    return
+  }
+  scope.addCleanup(() => window.removeEventListener('scroll', onScroll))
+  scope.addCleanup(() => {
+    if (rafId) cancelAnimationFrame(rafId)
+    rafId = 0
+  })
+
+  decorEls = Array.from(headerRef.value?.querySelectorAll<HTMLElement>('[data-depth]') ?? [])
+  // 静态旋转交给 GSAP 一次性设定：GSAP 会整体接管 transform，
+  // 如果旋转写在 CSS 里，第一次 set(x/y) 就会把它覆盖掉
+  for (const el of decorEls) {
+    const rotate = Number(el.dataset.rotate ?? '0')
+    if (rotate) scope.gsap.set(el, { rotation: rotate })
+  }
+})
+
+onBeforeUnmount(() => {
+  // 幂等：onMounted 的早退分支与这里都可能会清，重复清没有副作用
+  window.removeEventListener('scroll', onScroll)
+  if (rafId) cancelAnimationFrame(rafId)
+  rafId = 0
+  scope?.revert()
+  scope = null
+})
 </script>
 
 <template>
-  <header class="sticky top-0 z-50 w-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
-    <div class="container flex h-60px items-center gap-20px">
+  <!--
+    ⚠️ 这里**不能**加 `overflow-hidden`：头部里的「分类」与「学习中心」是 absolute 浮层，
+    会超出头部边界（top-50px / top-45px）。在 header 上裁会把它们的下半截切掉。
+    需要裁剪的是装饰层自己（见 .header-decor）。
+  -->
+  <header
+    ref="headerRef"
+    class="site-header sticky top-0 z-50 w-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]"
+    :class="{ 'is-compact': isCompact }"
+    @pointermove="onPointerMove"
+    @pointerleave="onPointerLeave"
+  >
+    <!--
+      装饰层：纯视觉，不承载任何信息与交互。
+      `data-depth` 决定它在视差里"离得多近"（越大动得越多）；
+      `data-rotate` 是初始旋转角（由 GSAP 写入，不写在 CSS 里，否则会被 set(x/y) 覆盖）。
+    -->
+    <div class="header-decor" aria-hidden="true">
+      <span class="decor decor--blob1" data-depth="0.45" />
+      <span class="decor decor--blob2" data-depth="0.72" />
+      <span class="decor decor--grid" data-depth="0.25" />
+      <span class="decor decor--ring" data-depth="1.5" />
+      <span class="decor decor--square" data-depth="1.85" data-rotate="18" />
+      <span class="decor decor--dot1" data-depth="2.1" />
+      <span class="decor decor--dot2" data-depth="1.25" />
+      <span class="decor decor--dot3" data-depth="1.7" />
+    </div>
+
+    <div class="container relative z-1 flex h-60px items-center gap-20px">
       <!-- logo -->
       <router-link to="/main" class="shrink-0">
         <img src="@/assets/logo.png" alt="天机学堂" class="h-40px w-132px object-contain" />
@@ -468,3 +629,147 @@ watch(
     </Drawer>
   </header>
 </template>
+
+<style scoped>
+/**
+ * 头部容器。
+ *
+ * 高度靠 `padding-top` 撑出来，而不是给 `height`：导航行本身是 60px 且在正常流里，
+ * 补一段上边距就等于"头顶多出一层"，收起时把这段边距收掉即可 ——
+ * 导航行**始终贴在底部、位置不动**，收起过程中不会跳。
+ */
+.site-header {
+  position: relative;
+  padding-top: 56px;
+  transition: padding-top 0.32s ease;
+}
+
+.site-header.is-compact {
+  padding-top: 0;
+}
+
+/* 移动端屏幕金贵：只留一点点，别为了好看挤掉正文 */
+@media (max-width: 768px) {
+  .site-header {
+    padding-top: 22px;
+  }
+}
+
+/**
+ * 装饰层。
+ *
+ * `overflow: hidden` 加在**这一层**（不是 header）：光斑故意画到边界之外，
+ * 不裁会溢出到页面其它地方；但裁在 header 上会把分类/学习中心的浮层一起切掉。
+ * `pointer-events: none` 保证它绝不拦截点击与 hover（分类下拉靠 hover 展开）。
+ */
+.header-decor {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.32s ease;
+}
+
+.site-header.is-compact .header-decor {
+  opacity: 0;
+}
+
+.decor {
+  position: absolute;
+  display: block;
+  will-change: transform;
+}
+
+/* ---------- 柔和光斑：给白色顶栏一点品牌色温度 ---------- */
+
+.decor--blob1 {
+  top: -54px;
+  left: 3%;
+  width: 340px;
+  height: 150px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(32 128 247 / 42%), transparent 100%);
+}
+
+.decor--blob2 {
+  top: -64px;
+  right: 8%;
+  width: 400px;
+  height: 170px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 115 79 / 24%), transparent 100%);
+}
+
+/* ---------- 点阵：只在左侧渐显，避免整条顶栏都是网点 ---------- */
+
+.decor--grid {
+  inset: 0;
+  background-image: radial-gradient(rgb(25 35 43 / 12%) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 46%);
+  mask-image: linear-gradient(to right, #000 0%, transparent 46%);
+}
+
+/* ---------- 几何点缀：景深最大，鼠标一动就能看出来 ---------- */
+
+.decor--ring {
+  top: 16px;
+  right: 21%;
+  width: 44px;
+  height: 44px;
+  border: 2px solid rgb(32 128 247 / 42%);
+  border-radius: 50%;
+}
+
+.decor--square {
+  top: 22px;
+  right: 5%;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: rgb(32 128 247 / 24%);
+}
+
+.decor--dot1 {
+  top: 24px;
+  left: 47%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgb(32 128 247 / 65%);
+}
+
+.decor--dot2 {
+  top: 62px;
+  left: 29%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(255 115 79 / 72%);
+}
+
+.decor--dot3 {
+  top: 12px;
+  left: 62%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(25 35 43 / 32%);
+}
+
+/**
+ * 减弱动效：整个视差在 JS 里已经跳过（`scope.reduced`），
+ * 这里只把 `will-change` 关掉，避免白白占一层合成层。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .decor {
+    will-change: auto;
+  }
+
+  .site-header {
+    transition: none;
+  }
+}
+</style>
