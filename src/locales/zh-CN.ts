@@ -121,6 +121,8 @@ export default {
   },
   banner: {
     label: '推荐课程横幅轮播',
+    prev: '上一张',
+    next: '下一张',
   },
   login: {
     passLogin: '账号登录',

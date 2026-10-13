@@ -55,8 +55,32 @@ export default defineConfig({
       'dim-1': 'var(--color-ft1)',
       'dim-2': 'var(--color-ft2)',
 
-      white: 'var(--color-white)',
-      black: 'var(--color-black)',
+      /**
+       * ⚠️ 这两个必须写**字面量**，不能写 `var(--color-white)`。
+       *
+       * <p>原因：UnoCSS 的透明度修饰符（`bg-white/45`）是这样实现的 ——
+       * 它把颜色拆成通道再拼 `rgb(... / <alpha>)`。如果 token 的值是
+       * **CSS 变量引用**，它没法往变量里注入 alpha，于是**整个修饰符被静默丢弃**：</p>
+       *
+       * <pre>
+       * bg-white/45  →  background-color: var(--color-white)   ← 45% 没了
+       * bg-white/70  →  background-color: var(--color-white)   ← 与上面完全相同
+       * </pre>
+       *
+       * <p>不报错、不警告，只是"写了没用"。本项目已经因此踩过一次：
+       * 轮播指示点同时写了 `bg-white/45` 与 `bg-white/70`，
+       * 两个类编译结果一模一样，于是**切到哪一张点都不换色**。</p>
+       *
+       * <p>换成字面量后渲染结果**完全不变**（`--color-white` 本身就是 `#ffffff`），
+       * 但 `/45`、`/70` 这类修饰符开始真正生效。</p>
+       *
+       * <p>⚠️ 代价：这两个 token 不再跟随 `base.scss` 里的 CSS 变量。
+       * 将来若要给 white/black 做主题切换（比如深色模式），
+       * **必须同时改这里和 `base.scss`**，否则工具类与 SCSS 会不一致。
+       * （`base.scss` 里的变量仍要保留：另有 8 处 SCSS 直接引用它。）</p>
+       */
+      white: '#ffffff',
+      black: '#000000',
     },
 
     breakpoints: {

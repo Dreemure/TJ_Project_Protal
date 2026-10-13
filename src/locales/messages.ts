@@ -241,6 +241,10 @@ export interface ListMessages {
 export interface BannerMessages {
   /** 横幅的无障碍名称（role="group" 的 aria-label） */
   label: string
+  /** 上一张按钮的无障碍名称（左右切换按钮只有图标，必须给可读名称） */
+  prev: string
+  /** 下一张按钮的无障碍名称 */
+  next: string
 }
 
 /** 登录 / 注册页（`src/pages/login/**`） */

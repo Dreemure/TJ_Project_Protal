@@ -130,6 +130,8 @@ export default {
   },
   banner: {
     label: 'Featured courses banner',
+    prev: 'Previous slide',
+    next: 'Next slide',
   },
   login: {
     passLogin: 'Password',

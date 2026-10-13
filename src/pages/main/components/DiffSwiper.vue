@@ -616,7 +616,43 @@ watch(
       aria-hidden="true"
     />
 
-    <!-- 指示条：细长条 + 当前项有进度填充（比圆点更"现代"，也把剩余时间可视化了） -->
+    <!--
+      左右切换按钮。
+      ⚠️ 之前只有键盘左右键与触摸滑动，**没有可见按钮** —— 鼠标用户没有任何切换入口
+      （触摸用户能滑、键盘用户能按键，但他们不行）。这是一个真实的可达性缺口，不只是"少个装饰"。
+
+      只在悬停/聚焦时显示：常显会盖住横幅两侧的内容（这三张图的文案都在左侧）。
+      触摸设备没有 hover，用 `@media (hover: none)` 常显，否则手机上等于没有按钮。
+      键盘用户靠 `:focus-visible`（不能用 hover —— 那样键盘永远看不到它）。
+    -->
+    <button
+      v-if="canLoop"
+      type="button"
+      class="nav-arrow nav-arrow--prev"
+      :aria-label="t('banner.prev')"
+      @click="stepBy(-1)"
+    >
+      <i class="pi pi-angle-left" aria-hidden="true" />
+    </button>
+    <button
+      v-if="canLoop"
+      type="button"
+      class="nav-arrow nav-arrow--next"
+      :aria-label="t('banner.next')"
+      @click="stepBy(1)"
+    >
+      <i class="pi pi-angle-right" aria-hidden="true" />
+    </button>
+
+    <!--
+      指示条：细长条 + 当前项有进度填充（比圆点更"现代"，也把剩余时间可视化了）。
+
+      ⚠️ 当前项**同时用"变宽 + 变亮"两个信号**，不能只靠透明度。
+      曾经只写 `bg-white/45` ↔ `bg-white/70`，在亮色横幅上根本分不出来 ——
+      指示条只有 4px 高，35% 与 75% 的白肉眼几乎一样，用户直接反馈"点了不换色"。
+      变宽（16px ↔ 34px）是**长度**上的差异，一眼就能看出来，这才是主信号；
+      底色变化只是辅助。宽度用 `transition-all` 平滑过渡。
+    -->
     <div
       v-if="count > 1"
       class="absolute bottom-16px left-50% z-4 flex -translate-x-50% items-center gap-6px max-md:bottom-10px"
@@ -625,8 +661,12 @@ watch(
         v-for="(_, index) in data"
         :key="index"
         type="button"
-        class="h-4px w-28px cursor-pointer overflow-hidden rounded-full border-none bg-white/45 p-0 transition-colors duration-300 max-md:w-18px"
-        :class="index === current ? 'bg-white/70' : 'hover:bg-white/65'"
+        class="h-4px cursor-pointer overflow-hidden rounded-full border-none p-0 transition-all duration-300 max-md:h-3px"
+        :class="
+          index === current
+            ? 'w-34px bg-white/40 max-md:w-26px'
+            : 'w-16px bg-white/30 hover:bg-white/55 max-md:w-12px'
+        "
         :aria-label="`${index + 1} / ${count}`"
         :aria-current="index === current"
         @click="selectSlide(index)"
@@ -663,6 +703,80 @@ watch(
  *
  * 宽度 72px：约等于 388px 高横幅的 1/5，太窄读不出"厚度"，太宽会把旧图压暗。
  */
+/**
+ * 左右切换按钮。
+ *
+ * 定位用 `translateY(-50%)` 而不是 `top: calc(50% - 20px)`：后者要跟着尺寸改，
+ * 移动端把按钮缩小后就会偏心。
+ */
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 32%);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    opacity 0.25s ease,
+    background-color 0.25s ease;
+}
+
+.nav-arrow--prev {
+  left: 12px;
+}
+
+.nav-arrow--next {
+  right: 12px;
+}
+
+/* 悬停横幅或按钮本身聚焦时出现（键盘可达性靠 :focus-visible） */
+.banner:hover .nav-arrow,
+.nav-arrow:focus-visible {
+  opacity: 1;
+}
+
+.nav-arrow:hover {
+  background: rgb(0 0 0 / 55%);
+}
+
+/**
+ * 触摸设备没有 hover：必须常显，否则手机上等于没有切换按钮。
+ * 用媒体特性判断而不是 UA —— 带触摸屏的笔记本既匹配这个又支持 hover，
+ * 那种设备上常显也不碍事。
+ */
+@media (hover: none) {
+  .nav-arrow {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .nav-arrow {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+
+  .nav-arrow--prev {
+    left: 8px;
+  }
+
+  .nav-arrow--next {
+    right: 8px;
+  }
+}
+
 /**
  * 每张图的**默认**状态：隐藏、压在最底层。
  *
