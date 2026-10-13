@@ -65,7 +65,8 @@
 /* 移动端的展开态更矮（多出来的装饰层只留 22px） */
 @media (max-width: 768px) {
   :root {
-    --header-height: 82px;
+    /* 60（导航行）+ 40（装饰带，移动端矮一截） */
+    --header-height: 100px;
   }
 }
 

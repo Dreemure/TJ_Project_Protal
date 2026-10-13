@@ -301,16 +301,22 @@ let scope: AnimationScope | null = null
 /** 带 `data-depth` 的装饰元素 */
 let decorEls: HTMLElement[] = []
 let rafId = 0
-/** 归一化目标位移（-1~1，鼠标位置映射而来） */
+/** 归一化目标位移（-1~1，鼠标**横坐标**映射而来） */
 let tx = 0
-let ty = 0
-/** 缓动后的当前值（逼近 tx/ty，产生拖尾） */
+/** 缓动后的当前值（逼近 tx，产生拖尾） */
 let cx = 0
-let cy = 0
 
-/** 深度 1 的元素在满偏时的位移（px）。横向比纵向大，因为头部是扁的 */
-const AMP_X = 30
-const AMP_Y = 16
+/**
+ * 深度 1 的元素在满偏时的水平位移（px）。
+ *
+ * ⚠️ **只做 X 轴**，刻意不留 Y 轴系数。装饰带本身只有 56px 高，
+ * 纵向位移会立刻把元素顶出可视区，观感上也只会变成"整条带子上下抖"、
+ * 读不出层次。横向错位才是差分的来源。要加回 Y 轴请先想清楚这一点。
+ *
+ * 46 这个值：带子高度 56px、元素宽度多在 20~120px，满偏时最深层走 ~106px、
+ * 最浅层走 ~5px，两者差 20 倍 —— 层次拉得开，又不会让元素飞出屏幕。
+ */
+const AMP_X = 46
 /** 每帧逼近比例。0.12 在 60fps 下约 0.2s 追平 —— 再大就"贴脸"、再小就"发飘" */
 const FOLLOW = 0.12
 /** 收敛阈值：低于它就不再排帧 */
@@ -320,12 +326,12 @@ const tick = (): void => {
   rafId = 0
   if (!scope) return
   cx += (tx - cx) * FOLLOW
-  cy += (ty - cy) * FOLLOW
   for (const el of decorEls) {
     const depth = Number(el.dataset.depth ?? '1')
-    scope.gsap.set(el, { x: -cx * AMP_X * depth, y: -cy * AMP_Y * depth })
+    // 只写 x —— y 一律不动（理由见 AMP_X）
+    scope.gsap.set(el, { x: -cx * AMP_X * depth })
   }
-  if (Math.abs(tx - cx) > EPSILON || Math.abs(ty - cy) > EPSILON) {
+  if (Math.abs(tx - cx) > EPSILON) {
     rafId = requestAnimationFrame(tick)
   }
 }
@@ -339,10 +345,9 @@ const onPointerMove = (event: PointerEvent): void => {
   // 减弱动效时整个跳过：装饰元素静止在 CSS 终态，不影响任何功能
   if (!el || !scope || scope.reduced) return
   const rect = el.getBoundingClientRect()
-  if (rect.width === 0 || rect.height === 0) return
-  // 映射到 -1~1：鼠标在左半边为负、右半边为正；中心为 0
+  if (rect.width === 0) return
+  // 只取**横坐标**，映射到 -1~1：左半边为负、右半边为正、中心为 0
   tx = ((event.clientX - rect.left) / rect.width) * 2 - 1
-  ty = ((event.clientY - rect.top) / rect.height) * 2 - 1
   scheduleTick()
 }
 
@@ -354,7 +359,6 @@ const onPointerMove = (event: PointerEvent): void => {
  */
 const onPointerLeave = (): void => {
   tx = 0
-  ty = 0
   scheduleTick()
 }
 
@@ -418,22 +422,12 @@ onBeforeUnmount(() => {
     @pointerleave="onPointerLeave"
   >
     <!--
-      装饰层：纯视觉，不承载任何信息与交互。
-      `data-depth` 决定它在视差里"离得多近"（越大动得越多）；
-      `data-rotate` 是初始旋转角（由 GSAP 写入，不写在 CSS 里，否则会被 set(x/y) 覆盖）。
+      ⚠️ 顺序很关键：**导航行在最上面，装饰带在它下面**。
+      早先是反过来的（用 padding-top 把导航压到底部），后果是收起时
+      **导航行自己会往上跳 56px** —— 顶栏自己动，观感很差。
+      现在导航行永远贴顶不动，收起时收掉的是它**下面**那条带子。
     -->
-    <div class="header-decor" aria-hidden="true">
-      <span class="decor decor--blob1" data-depth="0.45" />
-      <span class="decor decor--blob2" data-depth="0.72" />
-      <span class="decor decor--grid" data-depth="0.25" />
-      <span class="decor decor--ring" data-depth="1.5" />
-      <span class="decor decor--square" data-depth="1.85" data-rotate="18" />
-      <span class="decor decor--dot1" data-depth="2.1" />
-      <span class="decor decor--dot2" data-depth="1.25" />
-      <span class="decor decor--dot3" data-depth="1.7" />
-    </div>
-
-    <div class="container relative z-1 flex h-60px items-center gap-20px">
+    <div class="container relative z-2 flex h-60px items-center gap-20px">
       <!-- logo -->
       <router-link to="/main" class="shrink-0">
         <img src="@/assets/logo.png" alt="天机学堂" class="h-40px w-132px object-contain" />
@@ -564,6 +558,36 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!--
+      差分装饰带 —— **在导航行下面**。
+
+      `data-depth` = 视差深度（越大动得越多）。**只做 X 轴位移**：
+      这条带子只有 56px 高，纵向位移会立刻把元素顶出可视区，
+      观感上也只会变成"整条带子上下抖"，读不出层次 —— 横向错位才是差分的来源。
+    -->
+    <div class="header-decor" aria-hidden="true">
+      <!-- 背景层：渐变图 + 品牌色罩 + 点阵。深度最小，动得最少，起到"底"的作用 -->
+      <div class="decor-wash" data-depth="0.1" />
+      <div class="decor-grid" data-depth="0.2" />
+
+      <!-- 光晕：给整条带子做出色彩起伏，避免"一条死平的色带" -->
+      <span class="decor decor--glow-a" data-depth="0.55" />
+      <span class="decor decor--glow-b" data-depth="0.8" />
+
+      <!-- 代码符号贴纸：这门课教编程，用 </> { } # 比纯几何块更贴题 -->
+      <span class="decor decor--glyph decor--glyph-1" data-depth="1.3">&lt;/&gt;</span>
+      <span class="decor decor--glyph decor--glyph-2" data-depth="1.75">{ }</span>
+      <span class="decor decor--glyph decor--glyph-3" data-depth="1.05">#</span>
+
+      <!-- 几何点缀：景深最大，鼠标一动就能明显看出来 -->
+      <span class="decor decor--ring" data-depth="1.5" />
+      <span class="decor decor--card" data-depth="2.05" data-rotate="-9" />
+      <span class="decor decor--pill" data-depth="1.6" />
+      <span class="decor decor--dot decor--dot-1" data-depth="2.3" />
+      <span class="decor decor--dot decor--dot-2" data-depth="1.45" />
+      <span class="decor decor--dot decor--dot-3" data-depth="1.9" />
+    </div>
+
     <!-- 移动端抽屉 -->
     <Drawer :visible="mobileOpen" position="right" class="w-280px!" @update:visible="setMobileOpen">
       <template #header>
@@ -640,149 +664,261 @@ onBeforeUnmount(() => {
 /**
  * 头部容器。
  *
- * 高度靠 `padding-top` 撑出来，而不是给 `height`：导航行本身是 60px 且在正常流里，
- * 补一段上边距就等于"头顶多出一层"。
+ * <h3>结构：导航行在最上面，差分装饰带在它下面</h3>
+ * <pre>
+ *   ┌──────────────────────────────────────────┐
+ *   │  导航行 60px（logo / 分类 / 搜索 / 用户） │  ← sticky 贴顶，**永远不动**
+ *   ├──────────────────────────────────────────┤
+ *   │  差分装饰带 56px（可收起）                │  ← 滚过阈值后高度收到 0
+ *   └──────────────────────────────────────────┘
+ * </pre>
  *
- * <h3>⚠️ 收起时正文会跟着上移 56px —— 这是**已知且刻意接受**的代价</h3>
- * <p>（早先这里写着"导航行始终贴底、位置不动，收起过程中不会跳"，**那是错的**：
- * 头部是 `sticky top-0` 且在正常流里，`padding-top` 被收掉时头部整体变矮，
- * 导航行与**下方所有正文**都会随之上移。实测：滚 30px 时导航行与正文各多位移 56px。）</p>
+ * <p>⚠️ 这个顺序是修出来的。早先装饰层在导航行**上面**（用 `padding-top` 把导航压到底部），
+ * 后果是收起时**导航行自己会往上跳 56px** —— 顶栏自己动，观感很差。
+ * 现在导航行贴顶不动，收起时收掉的是它下面那条带子的高度。</p>
  *
- * <p>为什么会这样：头部要"变高"，就必然占掉正文的空间；而 `sticky` 的头部如果
- * 永久多占 56px，长列表页的可视区会被明显压缩。要在滚动后把这 56px 还回去，
- * **只能**让头部变矮 —— 而它在文档流里，一变矮正文就跟着动。这是物理约束，
- * 不是实现取巧：想两者兼得，就得让装饰层脱离文档流（overlay），
- * 那样它会盖在正文上方或被正文遮住，观感更差。</p>
+ * <p>收起时正文仍然会上移 56px，这是**物理约束**：带子在文档流里，
+ * 要把它占的空间还回去就只能让它变矮。要连正文都不动，就得让带子脱离文档流
+ * （overlay），那样它要么盖住正文、要么被正文遮住，观感更差。
+ * 换来的是长列表页滚动时可视区不被永久压缩。</p>
  *
- * <p>所以这里的取舍是：<b>接受收起时的一次位移，换取长页面滚动时的可视区</b>。
- * 0.32s 的过渡让它看起来是"收起来"而不是"闪一下"。阈值取 64px（而不是更小的值），
- * 是为了避开"刚滚一点点就触发"的观感 —— 那种情况下 56px 的额外位移最容易被察觉。</p>
+ * <h3>⚠️ 这里**绝不能**写 `position`</h3>
+ * <p>早先这里写过 `position: relative`，看着无害，实际把模板上的 `sticky` **整个覆盖掉了**：
+ * scoped 样式编译出来是 `.site-header[data-v-xxx]`，比 UnoCSS 的 `.sticky` 多一个属性选择器、
+ * 优先级更高 —— 于是头部变成 `relative`，**跟着页面一起滚走，根本不吸顶**。</p>
+ *
+ * <p>这个 bug 很阴：不报错、不告警，相对位置的断言也全都正常
+ * （导航行在 header 内偏移恒为 0、装饰带 56→0 都对），
+ * 只有去读 `getComputedStyle(header).position` 才会发现它是 `relative` 而不是 `sticky`。</p>
+ *
+ * <p>而且并不需要它：装饰带自己是 `relative`（子元素的定位基准），
+ * 导航行那层也自带 `relative`，浮层都相对各自的父级定位 —— 没有一处依赖 header 当定位上下文。</p>
  */
 .site-header {
+  /* 刻意不写 position：交给模板上的 `sticky top-0`（原因见上） */
+  background-color: #fff;
+}
+
+/**
+ * 差分装饰带。
+ *
+ * - `position: relative`（不是 absolute）：它要**占据高度**，导航行才会被顶在上面；
+ * - `overflow: hidden` 加在**这一层**而不是 header —— header 上有「分类」「学习中心」
+ *   两个 absolute 浮层会超出边界（`top-50px`），裁在 header 上会把它们切掉；
+ * - `pointer-events: none`：绝不拦截点击与 hover（分类下拉靠 hover 展开）；
+ * - 收起用 `height: 0`：它是流内元素，高度归零就等于"把这条带子交还给正文"。
+ */
+.header-decor {
   position: relative;
-  padding-top: 56px;
-  transition: padding-top 0.32s ease;
+  z-index: 1;
+  height: 56px;
+  overflow: hidden;
+  pointer-events: none;
+  transition: height 0.32s ease;
 }
 
-.site-header.is-compact {
-  padding-top: 0;
+.site-header.is-compact .header-decor {
+  height: 0;
 }
 
-/* 移动端屏幕金贵：只留一点点，别为了好看挤掉正文 */
+/* 移动端：带子矮一截，别为装饰挤占本就不多的首屏 */
 @media (max-width: 768px) {
-  .site-header {
-    padding-top: 22px;
+  .header-decor {
+    height: 40px;
   }
 }
 
 /**
- * 装饰层。
+ * 所有装饰层统一：绝对定位铺满这条带子，位移**只由 GSAP 写 `transform`**。
  *
- * `overflow: hidden` 加在**这一层**（不是 header）：光斑故意画到边界之外，
- * 不裁会溢出到页面其它地方；但裁在 header 上会把分类/学习中心的浮层一起切掉。
- * `pointer-events: none` 保证它绝不拦截点击与 hover（分类下拉靠 hover 展开）。
+ * ⚠️ 这些元素上**不要**再用 CSS 写 `transform`（例如居中常用的 `translateY(-50%)`）——
+ * GSAP 的 `set(el, { x })` 会整体接管 `transform`，CSS 里那部分会被覆盖掉。
+ * 需要"垂直居中"就用固定的 `top` 值（本条带子高度是常量，算得出来），
+ * 或者交给 GSAP 用 `yPercent` 设一次。
  */
-.header-decor {
+.decor,
+.decor-wash,
+.decor-grid {
   position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 1;
-  transition: opacity 0.32s ease;
-}
-
-.site-header.is-compact .header-decor {
-  opacity: 0;
-}
-
-.decor {
-  position: absolute;
+  top: 0;
+  bottom: 0;
   display: block;
   will-change: transform;
 }
 
-/* ---------- 柔和光斑：给白色顶栏一点品牌色温度 ---------- */
+/**
+ * 背景层：浅色品牌渐变 + 极淡的图片纹理。
+ *
+ * <h3>为什么是"浅色"而不是"彩色图片打底"</h3>
+ * 第一版直接拿了一张高饱和的抽象渐变图当底（青→紫→品红），实测**很失败**：
+ * ① 和站点色系打架（品牌是蓝 #2080f7 + 橙 #ff734f，logo 也是这两个色）；
+ * ② 导航条与正文都是白底浅色，中间夹一条艳色带像是"贴上去的"；
+ * ③ 底色一艳，白 60~80% 的装饰元素就全糊在底上、看不出形状。
+ *
+ * 现在改成：**浅色品牌渐变做底，图片只当纹理**（18% 不透明度）。
+ * 这样它读起来是"头部自带的一点色彩"，而不是一条独立的横幅；
+ * 装饰元素也改用品牌蓝/橙，在浅底上终于是"看得见"的。
+ *
+ * 宽度 112% + 左边 -6%：这一层也有横向位移，不留余量一动就会露出边缘。
+ */
+.decor-wash {
+  left: -6%;
+  width: 112%;
+  background-image:
+    /* 第二层：品牌色罩。把纹理拽回站点色系（蓝 → 暖橙），两端重、中间几乎透明 */
+    linear-gradient(
+      90deg,
+      rgb(32 128 247 / 30%) 0%,
+      rgb(32 128 247 / 12%) 24%,
+      rgb(255 255 255 / 0%) 46%,
+      rgb(255 115 79 / 18%) 72%,
+      rgb(255 115 79 / 40%) 100%
+    ),
+    /* 第一层：处理过的纹理图（原始的抽象渐变图去饱和 + 双色调后只剩柔和起伏） */
+    url('@/assets/header-band.jpg');
+  background-position: center, center;
+  background-size: cover, cover;
+}
 
-.decor--blob1 {
+/* 点阵纹理：品牌蓝的细点，两端淡出免得像"贴了张纸" */
+.decor-grid {
+  left: -6%;
+  width: 112%;
+  opacity: 0.42;
+  background-image: radial-gradient(rgb(32 128 247 / 26%) 1px, transparent 1px);
+  background-size: 16px 16px;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+
+/* 光晕：白的两团，做出"光从上面打下来"的柔和起伏 */
+.decor--glow-a {
+  top: -46px;
+  left: 6%;
+  width: 320px;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 85%), transparent 100%);
+}
+
+.decor--glow-b {
   top: -54px;
-  left: 3%;
-  width: 340px;
-  height: 150px;
+  right: 10%;
+  width: 380px;
+  height: 140px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(32 128 247 / 42%), transparent 100%);
-}
-
-.decor--blob2 {
-  top: -64px;
-  right: 8%;
-  width: 400px;
-  height: 170px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 115 79 / 24%), transparent 100%);
-}
-
-/* ---------- 点阵：只在左侧渐显，避免整条顶栏都是网点 ---------- */
-
-.decor--grid {
-  inset: 0;
-  background-image: radial-gradient(rgb(25 35 43 / 12%) 1px, transparent 1px);
-  background-size: 22px 22px;
-  -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 46%);
-  mask-image: linear-gradient(to right, #000 0%, transparent 46%);
-}
-
-/* ---------- 几何点缀：景深最大，鼠标一动就能看出来 ---------- */
-
-.decor--ring {
-  top: 16px;
-  right: 21%;
-  width: 44px;
-  height: 44px;
-  border: 2px solid rgb(32 128 247 / 42%);
-  border-radius: 50%;
-}
-
-.decor--square {
-  top: 22px;
-  right: 5%;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: rgb(32 128 247 / 24%);
-}
-
-.decor--dot1 {
-  top: 24px;
-  left: 47%;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: rgb(32 128 247 / 65%);
-}
-
-.decor--dot2 {
-  top: 62px;
-  left: 29%;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgb(255 115 79 / 72%);
-}
-
-.decor--dot3 {
-  top: 12px;
-  left: 62%;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: rgb(25 35 43 / 32%);
+  background: radial-gradient(closest-side, rgb(255 255 255 / 70%), transparent 100%);
 }
 
 /**
- * 减弱动效：整个视差在 JS 里已经跳过（`scope.reduced`），
- * 这里只把 `will-change` 关掉，避免白白占一层合成层。
+ * 代码符号贴纸。
+ *
+ * 用 `</>` `{ }` `#` 而不是纯几何块：这门课教编程，符号一眼就"贴题"，
+ * 而且纯文字零资源成本、任何缩放下都清晰。
+ * 位置用固定 `top`（不用 transform 居中，见上面的说明）。
  */
+.decor--glyph {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  line-height: 1;
+  color: rgb(32 128 247 / 52%);
+  user-select: none;
+}
+
+.decor--glyph-1 {
+  top: 17px;
+  left: 17%;
+  font-size: 19px;
+}
+
+.decor--glyph-2 {
+  top: 24px;
+  left: 61%;
+  font-size: 15px;
+  color: rgb(255 115 79 / 72%);
+}
+
+.decor--glyph-3 {
+  top: 9px;
+  left: 39%;
+  font-size: 14px;
+  color: rgb(32 128 247 / 34%);
+}
+
+/* 几何点缀：景深最大，鼠标一动就能明显看出来 */
+.decor--ring {
+  top: 11px;
+  right: 21%;
+  width: 34px;
+  height: 34px;
+  border: 2px solid rgb(32 128 247 / 40%);
+  border-radius: 50%;
+}
+
+.decor--card {
+  top: 15px;
+  right: 5%;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgb(255 115 79 / 30%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
+}
+
+.decor--pill {
+  top: 33px;
+  left: 29%;
+  width: 46px;
+  height: 11px;
+  border-radius: 9999px;
+  background: rgb(32 128 247 / 26%);
+}
+
+.decor--dot {
+  border-radius: 50%;
+  background: rgb(32 128 247 / 62%);
+}
+
+.decor--dot-1 {
+  top: 10px;
+  left: 52%;
+  width: 7px;
+  height: 7px;
+}
+
+.decor--dot-2 {
+  top: 35px;
+  left: 11%;
+  width: 5px;
+  height: 5px;
+  background: rgb(255 115 79 / 60%);
+}
+
+.decor--dot-3 {
+  top: 27px;
+  left: 75%;
+  width: 6px;
+  height: 6px;
+  background: rgb(255 115 79 / 55%);
+}
+
+/**
+ * 内阴影：上沿提亮、下沿压暗，把"一条平色带"变成有厚度的一条。
+ * 放在 `::after` 上（不参与视差，是个固定罩层）。
+ */
+.header-decor::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 55%) 0%,
+    rgb(255 255 255 / 0%) 42%,
+    rgb(32 128 247 / 7%) 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .decor {
     will-change: auto;
