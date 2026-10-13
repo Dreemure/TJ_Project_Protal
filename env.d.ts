@@ -1,6 +1,38 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-vue-layouts/client" />
 /// <reference types="vue-router/auto" />
+/// <reference types="pinia-plugin-persistedstate" />
+
+/*
+ * ⚠️ 上面最后一行 `pinia-plugin-persistedstate` 的引用**不能删**，它是为了绕开
+ * 本工具链类型检查器的一个缺陷，而不是"多余的引用"。
+ *
+ * 现象：`pnpm run type-check` 会在三个 store 里报
+ *
+ *     src/stores/user.ts(78,5): error TS2353:
+ *       Object literal may only specify known properties,
+ *       and 'persist' does not exist in type 'DefineSetupStoreOptions<...>'
+ *
+ * 但这三个错误**是假阳性**。原因是：
+ *
+ *   1. `persist` 这个选项的类型来自 `pinia-plugin-persistedstate` 的
+ *      **模块增强**（`declare module 'pinia' { interface DefineStoreOptionsBase { persist?: ... } }`），
+ *      它只有当插件的 `.d.ts` **被纳入类型检查的 program** 时才生效；
+ *   2. 本项目的 `node_modules/typescript` 并不是官方实现，而是
+ *      **`typescript-native-bridge`**（`typescript` 字段里显示为 `6.0.3-bridge.18.tsgo.7.0.2`）——
+ *      类型检查器跑在 **tsgo**（TypeScript 的 Go 移植版）上；
+ *   3. 这个 tsgo 版本**不会**因为 `src/main.ts` 里 `import piniaPluginPersistedstate`
+ *      就把上面的增强应用上。实测：同一份配置换成官方 `typescript@6.0.3` 跑，
+ *      **0 错误**；而 tsgo 版本即使把 `main.ts` 放进 program 也照样报错。
+ *
+ * 因此这里用**三斜线引用**把插件的类型显式拉进 program。
+ * 选它而不是 `import type {} from '...'`：后者会让本文件变成**模块**，
+ * 于是下面的 `ImportMetaEnv` / `ImportMeta` 就不再是全局增强，
+ * `import.meta.env.VITE_SITE_URL` 的类型会静默失效 —— 这是个更难发现的坑。
+ *
+ * 什么时候可以删：上游 tsgo 修好模块增强之后。验证方法 —— 删掉本行跑
+ * `pnpm run type-check`，若仍是 0 错误，说明修好了。
+ */
 
 declare module '*.vue' {
   import type { DefineComponent } from 'vue'
@@ -27,3 +59,4 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+/// <reference types="pinia-plugin-persistedstate" />
