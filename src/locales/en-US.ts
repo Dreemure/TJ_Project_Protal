@@ -116,6 +116,20 @@ export default {
     liveOpenClass: 'Live Open Classes',
     newCourse: 'New Courses',
     bestCourse: 'Featured Courses',
+    allCourses: 'All Courses',
+    categoryFilter: 'Category',
+    sortBy: 'Sort by',
+    totalCount: '{count} courses found',
+    emptyCourse: 'No courses in this category yet',
+  },
+  list: {
+    loadingMore: 'Loading more…',
+    noMore: 'No more results',
+    loadFailed: 'Failed to load. Please try again.',
+    reload: 'Reload',
+  },
+  banner: {
+    label: 'Featured courses banner',
   },
   login: {
     passLogin: 'Password',

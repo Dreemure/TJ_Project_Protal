@@ -204,6 +204,43 @@ export interface ClassListMessages {
   newCourse: string
   /** 精品好课（区块标题） */
   bestCourse: string
+  /** 全部课程区块的标题（无限加载列表） */
+  allCourses: string
+  /** 分类筛选行标题 */
+  categoryFilter: string
+  /** 排序行标题 */
+  sortBy: string
+  /** 统计文案：共找到 {count} 门课程 */
+  totalCount: string
+  /** 空状态：该分类下暂无课程 */
+  emptyCourse: string
+}
+
+/**
+ * 无限加载列表的通用文案（`@/components/InfiniteList.vue`）。
+ *
+ * 放在顶层而不是塞进某个页面：组件是跨页面复用的，
+ * 文案跟着组件走才能保证任何页面接进来都有一致的"到底 / 失败"提示。
+ */
+export interface ListMessages {
+  /** 追加加载中 */
+  loadingMore: string
+  /** 没有更多了 */
+  noMore: string
+  /** 加载失败（后端没给 msg 时的兜底） */
+  loadFailed: string
+  /** 重新加载（失败后的重试按钮） */
+  reload: string
+}
+
+/**
+ * 顶部横幅轮播（`src/pages/main/components/DiffSwiper.vue`）。
+ *
+ * 独立于页面文案：首页与课程列表页共用同一个组件，只有自动播放间隔不同。
+ */
+export interface BannerMessages {
+  /** 横幅的无障碍名称（role="group" 的 aria-label） */
+  label: string
 }
 
 /** 登录 / 注册页（`src/pages/login/**`） */
@@ -317,4 +354,6 @@ export interface MessageSchema {
   classList: ClassListMessages
   login: LoginMessages
   search: SearchMessages
+  list: ListMessages
+  banner: BannerMessages
 }

@@ -13,6 +13,12 @@
  * 请求按需交给 vue-hooks-plus（见迁移规范第 11 节）：需要 loading / 重取这类渲染状态的四份
  * 首屏数据用 `useRequest`，保存兴趣这种「动作」直接调 `@/api/*`；布尔状态用 `useBoolean`。
  * 页面里不再出现手写的 `loading.value = true` 与 try/catch/finally。
+ *
+ * 本轮变化：
+ *   · 顶部 Banner 换成 B 站风格差分图轮播（`DiffSwiper`，切换时前后两张反向错位）；
+ *   · 各区块进入视口时淡入上移 + 卡片错峰出现（GSAP + ScrollTrigger，
+ *     统一走 `useStaggerReveal`，卸载与路由切换都会清理，见 `@/utils/animation`）；
+ *   · 加载态换成与真实内容形状对齐的骨架屏（侧栏 / 卡片栅格）。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Dialog from 'primevue/dialog'
@@ -25,13 +31,14 @@ import advanceImage from '@/assets/adv.png'
 import banner1 from '@/assets/banner1.jpg'
 import banner2 from '@/assets/banner2.jpg'
 import banner3 from '@/assets/banner3.jpg'
-import backtopImage from '@/assets/btn_backtop.png'
 import couponImage from '@/assets/coup.png'
 import ClassCategory from '@/components/ClassCategory.vue'
 import Empty from '@/components/Empty.vue'
+import SkeletonCategorySide from '@/components/SkeletonCategorySide.vue'
 import type { CourseCardData, CategoryNode } from '@/components/types'
 import { DEFAULT_DESCRIPTION, organizationJsonLd, websiteJsonLd } from '@/config/seo'
 import { usePageSeo } from '@/composables/usePageSeo'
+import { useStaggerReveal } from '@/composables/useStaggerReveal'
 import { useI18n } from '@/locales'
 import type { InterestTag } from '@/pages/main/types/main'
 import { useDataCacheStore } from '@/stores/dataCache'
@@ -39,9 +46,9 @@ import { useUserStore } from '@/stores/user'
 import { getToast } from '@/utils/primevue-feedback'
 
 import CheckInterest from './components/CheckInterest.vue'
+import DiffSwiper from './components/DiffSwiper.vue'
 import Interest from './components/Interest.vue'
 import OpenClass from './components/OpenClass.vue'
-import Swiper from './components/Swiper.vue'
 
 const userStore = useUserStore()
 const dataCache = useDataCacheStore()
@@ -249,6 +256,61 @@ const backToTop = (): void => {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+// ============================================================
+//  GSAP 动效
+// ============================================================
+
+/** 整页作用域根（限定 ScrollTrigger 的观察范围，避免影响其它页面） */
+const pageRoot = ref<Element | null>(null)
+
+/**
+ * 各区块进入视口时淡入上移。
+ *
+ * <p><b>为什么用 `[data-reveal-item]` 标记而不是给每个区块各写一次</b>：
+ * composable 内部用 `gsap.context()` 把这一批动画收进同一个作用域，
+ * 卸载时一次 `revert()` 全部清掉（含 ScrollTrigger 与内联样式）——
+ * 这是避免"路由切走后残留监听导致鬼畜动效 / 内存泄漏"的关键路径。</p>
+ *
+ * <p>`source` 传的是推荐位数据：数据到达时列表高度会变，ScrollTrigger 缓存的偏移
+ * 需要跟着刷新（composable 里会调 `refreshScrollTriggers`）。三个推荐位都算进去，
+ * 漏掉谁就会出现"那批元素渲染出来了却没人给它建动画"。</p>
+ */
+useStaggerReveal('[data-reveal-item]', {
+  root: pageRoot,
+  source: computed(
+    () =>
+      `${freeClassData.value.length}-${goodClassData.value.length}-${newClassData.value.length}`,
+  ),
+  y: 26,
+  stagger: 0.08,
+  duration: 0.55,
+})
+
+/** 三个推荐位的课程卡片：错峰出现（每块 4 张，卡片之间 0.06s） */
+useStaggerReveal('[data-reveal-card]', {
+  root: pageRoot,
+  // 三个推荐位是三个独立请求，任何一个后到都会让卡片"凭空出现"：
+  // 把三者的条数都算进变化信号，才能保证最后到达的那批也能拿到入场动效
+  source: computed(
+    () =>
+      `${freeClassData.value.length}-${goodClassData.value.length}-${newClassData.value.length}`,
+  ),
+  y: 30,
+  stagger: 0.06,
+})
+
+/**
+ * 兴趣模块右侧的课程行：单独一组（它们只在登录且选过兴趣时才渲染，
+ * 与推荐位卡片的数量和出现时机都不一样，混在一个时间线里节奏会很怪）。
+ */
+useStaggerReveal('[data-reveal-interest]', {
+  root: pageRoot,
+  source: computed(() => interest.value.length),
+  y: 16,
+  stagger: 0.04,
+  duration: 0.4,
+})
+
 onMounted(() => {
   // 分类与三个推荐位由 useRequest 自动执行，这里只剩需要条件的兴趣请求
   //
@@ -264,29 +326,32 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
+  <!-- pageRoot：GSAP 区块入场动效的观察范围 -->
+  <div :ref="(el) => (pageRoot = el as Element | null)">
     <!-- 分类侧栏 + 轮播 -->
     <div class="container flex py-20px max-md:(flex-col gap-12px py-12px)">
       <div
-        class="relative z-9 h-388px w-236px shrink-0 rounded-8px bg-white max-md:(h-auto w-full)"
+        class="relative z-9 h-388px w-236px shrink-0 overflow-hidden rounded-8px bg-white shadow-[0_2px_12px_-4px_rgba(25,35,43,0.12)] max-md:(h-auto w-full)"
       >
-        <div v-if="categoryLoading" class="h-388px w-full animate-pulse rounded-8px bg-surface-2" />
+        <!-- 骨架：形状与真实分类列表一致（行高 78px、五行铺满 388px），加载完不跳动 -->
+        <SkeletonCategorySide v-if="categoryLoading" :rows="5" />
         <div v-else-if="classCategorys.length === 0" class="h-388px w-full">
           <Empty :desc="t('common.emptyCategory')" />
         </div>
         <ClassCategory v-else :data="classCategorys" />
       </div>
 
-      <Swiper :data="imags" />
+      <!-- B 站风格差分图轮播：5s 沿用老项目的 autoplay 间隔 -->
+      <DiffSwiper :data="imags" :interval="5000" />
     </div>
 
     <!-- 兴趣模块：登录且已选过兴趣才展示 -->
-    <div v-if="interest.length > 0" class="container">
+    <div v-if="interest.length > 0" class="container" data-reveal-item>
       <Interest :data="interest" @set-interest="openInterestDialog" />
     </div>
 
     <!-- 新课推荐 -->
-    <div class="bg-white pt-30px">
+    <div class="bg-white pt-30px" data-reveal-item>
       <OpenClass
         class="container"
         :title="t('main.newCourse')"
@@ -296,12 +361,15 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 广告位：老项目是 1152~2560px 的定高横幅，这里改成整宽裁切，窄屏不塌 -->
-    <div class="h-72px w-full cursor-pointer overflow-hidden max-md:h-48px">
+    <div
+      class="h-72px w-full cursor-pointer overflow-hidden transition-opacity duration-200 hover:opacity-92 max-md:h-48px"
+      data-reveal-item
+    >
       <img :src="advanceImage" alt="" class="h-full w-full object-cover" />
     </div>
 
     <!-- 精品好课 -->
-    <div class="pt-30px">
+    <div class="pt-30px" data-reveal-item>
       <OpenClass
         class="container"
         :title="t('main.bestCourse')"
@@ -311,7 +379,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 精品新课 -->
-    <div class="pt-30px">
+    <div class="pt-30px" data-reveal-item>
       <OpenClass
         class="container"
         :title="t('main.newBestCourse')"
@@ -321,22 +389,41 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 右下角悬浮：优惠券 + 回到顶部 -->
-    <div class="fixed bottom-20vh right-0 z-40 flex flex-col items-center">
-      <router-link to="/main/coupon" class="block" :title="t('main.coupon')">
+    <div class="fixed bottom-20vh right-0 z-40 flex flex-col items-center gap-10px pr-8px">
+      <router-link
+        to="/main/coupon"
+        class="block transition-transform duration-200 hover:scale-106 motion-reduce:transition-none"
+        :title="t('main.coupon')"
+      >
         <img
           :src="couponImage"
           :alt="t('main.coupon')"
           class="h-60px w-60px object-contain md:(h-90px w-90px)"
         />
       </router-link>
+
+      <!-- 回到顶部：改为矢量箭头（省一次图片请求，hover 反馈也更一致） -->
       <button
         v-show="showBacktop"
         type="button"
-        class="mr-14px mt-10px flex h-36px w-36px cursor-pointer items-center justify-center rounded-8px border-none bg-white shadow-[0_0_6px_2px_rgba(108,112,118,0.17)]"
+        class="flex h-40px w-40px cursor-pointer items-center justify-center rounded-full border border-solid border-surface-3 bg-white text-ink-2 shadow-[0_4px_16px_-6px_rgba(25,35,43,0.28)] transition-[color,transform,box-shadow] duration-200 hover:(text-main shadow-[0_8px_20px_-8px_rgba(32,128,247,0.55)]) active:scale-94 motion-reduce:transition-none"
         :title="t('main.backToTop')"
+        :aria-label="t('main.backToTop')"
         @click="backToTop"
       >
-        <img :src="backtopImage" :alt="t('main.backToTop')" class="h-20px w-20px object-contain" />
+        <svg
+          class="h-18px w-18px"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 19V5" />
+          <path d="M5 12l7-7 7 7" />
+        </svg>
       </button>
     </div>
 

@@ -107,6 +107,20 @@ export default {
     liveOpenClass: '直播公开课',
     newCourse: '新课推荐',
     bestCourse: '精品好课',
+    allCourses: '全部课程',
+    categoryFilter: '课程分类',
+    sortBy: '排序',
+    totalCount: '共 {count} 门课程',
+    emptyCourse: '该分类下暂无课程，换个分类看看',
+  },
+  list: {
+    loadingMore: '正在加载更多…',
+    noMore: '没有更多了',
+    loadFailed: '加载失败，请稍后重试',
+    reload: '重新加载',
+  },
+  banner: {
+    label: '推荐课程横幅轮播',
   },
   login: {
     passLogin: '账号登录',

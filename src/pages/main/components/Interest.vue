@@ -15,6 +15,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRequest } from 'vue-hooks-plus'
+import Skeleton from 'primevue/skeleton'
 
 import { getClassList } from '@/api/class'
 import type { CourseVO } from '@/api/class'
@@ -133,10 +134,23 @@ const goDetails = (id?: Id): void => {
       <div class="shrink-0 ft-14 font-bt" @click="changeHandle">{{ t('main.editInterest') }}</div>
     </div>
 
-    <!-- 加载中 -->
-    <div v-if="loading" class="flex gap-20px pt-30px pb-40px max-md:pb-24px">
-      <div class="h-301px flex-1 animate-pulse rounded-8px bg-surface-2 max-md:h-200px" />
-      <div class="h-301px flex-1 animate-pulse rounded-8px bg-surface-2 max-md:hidden" />
+    <!-- 加载中：与真实结构一致的骨架（左大图 + 右列表），避免加载完两栏高度跳变 -->
+    <div v-if="loading" class="flex gap-20px pt-30px pb-40px max-md:(flex-col gap-12px pb-24px)">
+      <div
+        class="h-301px flex-1 overflow-hidden rounded-8px bg-white shadow-[0_2px_12px_-6px_rgba(25,35,43,0.16)] max-md:h-200px md:rounded-r-0"
+      >
+        <Skeleton height="100%" border-radius="0" />
+      </div>
+      <div
+        class="h-301px w-full bg-white p-20px max-md:(h-auto p-12px) md:(min-w-0 flex-1 rounded-l-0)"
+      >
+        <div class="flex flex-col gap-14px">
+          <div v-for="n in 6" :key="n" class="flex items-center justify-between">
+            <Skeleton height="14px" :width="n % 2 === 0 ? '52%' : '68%'" />
+            <Skeleton height="12px" width="22%" />
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 课程为空：老项目这块因为判断写错从来没出现过 -->
@@ -181,7 +195,8 @@ const goDetails = (id?: Id): void => {
           <div
             v-for="(item, index) in classList"
             :key="item.id ?? index"
-            class="group flex cursor-pointer items-center justify-between rounded-4px px-12px py-8px hover:(bg-surface-5 font-600 text-main)"
+            data-reveal-interest
+            class="group flex cursor-pointer items-center justify-between rounded-4px px-12px py-8px transition-colors duration-200 hover:(bg-surface-5 font-600 text-main) motion-reduce:transition-none"
             @mouseover="current = item"
             @click="goDetails(item.id)"
           >

@@ -5,9 +5,11 @@
  * <p><b>交互形态</b>（这类顶栏搜索下拉的通用做法，视觉与内容都是本站自己的）：</p>
  * <ol>
  *   <li><b>搜索历史</b>—— 默认<b>只占一行</b>，横向排开、超出部分渐隐；点"更多"才展开成多行。
- *       这是"不喧宾夺主"的关键：历史是你已经知道的东西，不该把热门挤下去。</li>
- *   <li><b>热门搜索</b>—— 两列网格 + 排名序号 + 「热」/「新」徽标。</li>
- *   <li>输入框有内容时出现 <b>×</b> 可一键清空；键盘 `↑`/`↓` 在历史与热门之间连续移动，
+ *       这是"不喧宾夺主"的关键：历史是你已经知道的东西，不该把热门挤下去。
+ *       每条右侧带一个小 <b>×</b>（单条删除），标题行右侧有「清空」（删全部）。</li>
+ *   <li><b>热门搜索</b>—— 两列网格 + 排名序号 + 「热」/「新」徽标，排在历史<b>下面</b>。</li>
+ *   <li>输入框有内容时出现 <b>×</b> 可一键清空输入（与历史项的 × 不是同一个东西）；
+ *       键盘 `↑`/`↓` 在历史与热门之间连续移动，
  *       `Enter` 搜高亮项（没有高亮则搜输入框内容），`Esc` 关闭。</li>
  * </ol>
  *
@@ -26,25 +28,23 @@
  * 由后端按销量排序并算好 `hot` / `fresh` 标记 —— 前端不自己判断"多少算热"，
  * 否则会出现两份口径。</p>
  *
- * <p><b>搜索历史</b>存在 localStorage，上限 {@link HISTORY_MAX} 条，重复词提到最前。</p>
+ * <p><b>搜索历史</b>由 {@link useSearchHistory} 负责（localStorage 持久化、重复词提到最前、
+ * 上限 10 条、单条 × 删除、清空全部、脏数据降级），本组件只负责渲染与交互。</p>
  */
 
 import { computed, nextTick, ref, watch } from 'vue'
-import { useDebounceFn, useEventListener, useLocalStorageState } from 'vue-hooks-plus'
+import { useDebounceFn, useEventListener } from 'vue-hooks-plus'
 
 import { getTrendingKeywords } from '@/api/class'
 import type { TrendingItemVO } from '@/api/class'
 import { unwrapData } from '@/api/types'
+import { useSearchHistory } from '@/composables/useSearchHistory'
 import { useI18n } from '@/locales'
 
-/** 搜索历史保留条数 */
-const HISTORY_MAX = 10
 /** 历史折叠时占的行数 */
 const HISTORY_COLLAPSED_LINES = 1
 /** 热门搜索最多展示条数（后端也会截，这里再兜一层，防止后端配置被调大后撑爆面板） */
 const TRENDING_MAX = 10
-/** 历史记录的存储键（带项目前缀，避免与同域下其它应用撞车） */
-const HISTORY_KEY = 'tj:search-history'
 
 const props = withDefaults(
   defineProps<{
@@ -79,17 +79,11 @@ const keyword = defineModel<string>({ default: '' })
 /**
  * 搜索历史。
  *
- * <p>用 `useLocalStorageState` 而不是手写 `JSON.parse(localStorage.getItem(...))`：
- * 后者要自己处理"读到脏数据"（用户改过 / 旧版本格式）与解析异常，
- * 而一次抛错就会让整个头部组件挂掉。</p>
- *
- * <p>返回的 ref 类型是 `Ref<T> | Ref<undefined>`（hook 无法从类型上保证一定命中默认值），
- * 这里在 computed 里收口一次，下面的模板就都是干净的 `string[]`。</p>
+ * <p>规则（去重 / 上限 / 截断 / 脏数据降级 / localStorage 不可用时的内存态）
+ * 全部收在 {@link useSearchHistory} 里，这里只拿"读一份 + 三个动作"。
+ * 面板里每项右侧那个 × 走的就是 `removeHistory`。</p>
  */
-const [historyRaw, setHistory] = useLocalStorageState<string[]>(HISTORY_KEY, {
-  defaultValue: [],
-})
-const history = computed<string[]>(() => historyRaw.value ?? [])
+const { history, remember: rememberKeyword, remove, clear: clearAll } = useSearchHistory()
 
 /** 热门搜索词（后端已按销量排好序、算好标记） */
 const trending = ref<TrendingItemVO[]>([])
@@ -162,7 +156,8 @@ const historyOverflows = computed(() => {
     for (const ch of word) {
       used += /[\u4e00-\u9fa5\uff00-\uffef]/.test(ch) ? 1 : 0.6
     }
-    used += 2.4 // 2.4 ≈ 内边距 + 间距 + 边框的当量
+    // 4.4 ≈ 左右内边距 + 边框 + 单条删除那个 ×（约 18px）的当量，见模板里的历史项结构
+    used += 4.4
     if (used > budget * HISTORY_COLLAPSED_LINES) return true
   }
   return false
@@ -189,26 +184,42 @@ const loadTrending = async (): Promise<void> => {
   }
 }
 
-/** 记录一次搜索：去重 + 提到最前 + 截断到上限 */
-const remember = (word: string): void => {
-  const trimmed = word.trim()
-  if (!trimmed) return
-  setHistory([trimmed, ...history.value.filter((item) => item !== trimmed)].slice(0, HISTORY_MAX))
+/**
+ * 删掉单条历史（面板里每项右侧那个 ×）。
+ *
+ * <p>删完把焦点还给输入框：× 点掉之后那个 DOM 节点就没了，浏览器会把焦点丢回 `body`，
+ * 键盘用户（Tab 到 × 再回车）会因此"焦点掉出面板"，120ms 后的失焦关闭逻辑随即把面板关掉，
+ * 看起来像"点了删除整个面板都没了"。鼠标操作本来就有 `panelHovered` 兜着，
+ * 这一步主要是给键盘与触屏留的后路。</p>
+ */
+const removeHistory = (word: string): void => {
+  remove(word)
+  void focus()
 }
 
-/** 清空历史 */
+/**
+ * 清空历史。
+ *
+ * <p>顺带复位"展开态"与键盘高亮：清空后历史段整块不渲染，
+ * 留着 `activeIndex` 会让下一次 ↑/↓ 从一个已经不存在的下标开始。</p>
+ */
 const clearHistory = (): void => {
-  setHistory([])
+  clearAll()
   historyExpanded.value = false
   activeIndex.value = -1
 }
 
-/** 真正提交搜索 */
+/**
+ * 真正提交搜索。
+ *
+ * <p>先记录再 `emit`：记录的是"提交出去的那一份"，所以从热搜点进来的词、
+ * 从历史点回来的词同样会被提到最前 —— 这才是"我最近搜过什么"的真实顺序。</p>
+ */
 const submit = (word: string): void => {
   const trimmed = word.trim()
   if (!trimmed) return
   keyword.value = trimmed
-  remember(trimmed)
+  rememberKeyword(trimmed)
   close()
   emit('search', trimmed)
 }
@@ -276,10 +287,15 @@ const onHover = (word: string): void => {
  *
  * 延迟一点是为了让 `mousedown` 先跑完 —— 点候选词时输入框会先失焦，
  * 立刻关面板的话那次点击就落空了。`panelHovered` 是第二道保险。
+ *
+ * 第三道保险是"焦点其实还在面板里"：Tab 到历史项右侧的 × 时输入框同样会失焦，
+ * 但面板显然不该关（关了就没法按回车删了）。
  */
 const onBlur = useDebounceFn(
   (): void => {
     if (panelHovered.value) return
+    const active = document.activeElement
+    if (active instanceof Node && rootRef.value?.contains(active)) return
     close()
   },
   { wait: 120 },
@@ -339,6 +355,12 @@ defineExpose({ setKeyword, focus })
       class="flex h-40px w-full items-center rounded-8px border border-solid transition-colors"
       :class="open ? 'border-main bg-white' : 'border-transparent bg-[#edf0f4] hover:bg-[#e6eaf0]'"
     >
+      <!--
+        ⚠️ 除了 focus 还要挂 click：搜完一跳转到结果页，输入框是**保持聚焦**的
+        （头部是常驻布局组件，路由切换不会重建它），
+        用户再按浏览器「后退」回到首页时它仍然是聚焦状态 ——
+        这时点它不会再触发 focus，面板就"点了没反应"。click 每次都会触发，正好补这个洞。
+      -->
       <input
         ref="inputRef"
         v-model="keyword"
@@ -351,6 +373,7 @@ defineExpose({ setKeyword, focus })
         aria-autocomplete="list"
         :aria-controls="panel ? 'header-search-panel' : undefined"
         @focus="openPanel"
+        @click="openPanel"
         @blur="onBlur.run"
         @keydown="onKeydown"
         @keyup.enter="onEnter"
@@ -403,6 +426,7 @@ defineExpose({ setKeyword, focus })
               </button>
               <button
                 type="button"
+                data-history-clear
                 class="cursor-pointer border-none bg-transparent p-0 text-12px text-ink-3 transition-colors hover:text-danger"
                 @click.stop="clearHistory"
               >
@@ -422,23 +446,50 @@ defineExpose({ setKeyword, focus })
               class="flex gap-8px"
               :class="historyExpanded ? 'flex-wrap' : 'flex-nowrap overflow-hidden'"
             >
-              <button
+              <!--
+                单个历史项 = 外层"胶囊" + 里面两个按钮（词 / ×）。
+                ⚠️ 必须是"外层非 button + 内层两个 button"这种结构：
+                   如果把 × 直接塞进原来那个词按钮里，就成了 button 套 button ——
+                   非法 HTML，浏览器会把嵌套的那个拆到外面，点击行为随之错乱。
+
+                × 是**常显**的（不是 hover 才出现）：它是这个功能唯一的单条删除入口，
+                藏起来就等于没有；代价只是每个胶囊多占十几像素，折叠成一行时
+                被渐隐裁掉的可能是最后一条 —— 那个取舍比"用户找不到删除"划算。
+              -->
+              <span
                 v-for="word in historyView"
                 :key="`h-${word}`"
-                type="button"
+                data-history-item
                 role="option"
                 :aria-selected="candidates[activeIndex] === word"
-                class="max-w-160px shrink-0 cursor-pointer truncate rounded-4px border border-solid px-10px py-3px text-12px transition-colors"
+                class="flex max-w-180px shrink-0 items-center rounded-4px border border-solid py-3px pr-4px pl-10px text-12px transition-colors"
                 :class="
                   candidates[activeIndex] === word
                     ? 'border-main bg-[#eaf3ff] text-main'
                     : 'border-surface-2 bg-surface text-ink-2 hover:(border-main text-main)'
                 "
                 @mouseenter="onHover(word)"
-                @mousedown.prevent="submit(word)"
               >
-                {{ word }}
-              </button>
+                <!-- 词本身：点它 = 直接搜这个词（不是只填进输入框） -->
+                <button
+                  type="button"
+                  class="min-w-0 cursor-pointer truncate border-none bg-transparent p-0 text-inherit"
+                  @mousedown.prevent="submit(word)"
+                >
+                  {{ word }}
+                </button>
+                <!-- 单条删除：点完不关面板（见 removeHistory 的说明） -->
+                <button
+                  type="button"
+                  :data-history-remove="word"
+                  class="ml-4px flex h-16px w-16px shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-10px text-ink-3 transition-colors hover:(bg-danger text-white)"
+                  :aria-label="`${t('common.delete')}${word}`"
+                  :title="t('common.delete')"
+                  @click.stop="removeHistory(word)"
+                >
+                  <i class="pi pi-times" />
+                </button>
+              </span>
             </div>
             <!-- 折叠态右侧渐隐，暗示"后面还有" -->
             <div

@@ -13,6 +13,7 @@ import type { Id } from '@/api/types'
 import iconWeixin from '@/assets/icon_weixin.svg'
 import Breadcrumb from '@/components/Breadcrumb.vue'
 import Empty from '@/components/Empty.vue'
+import SkeletonCourseDetail from '@/components/SkeletonCourseDetail.vue'
 import TableSwitchBar from '@/components/TableSwitchBar.vue'
 import type { TableSwitchItem } from '@/components/types'
 import {
@@ -683,44 +684,50 @@ usePageSeo(() => {
 
     <!-- 主体部分 - start -->
     <div class="container flex flex-col gap-20px md:flex-row">
-      <div class="min-w-0 flex-1 rounded-8px bg-white p-30px max-md:p-15px">
-        <TableSwitchBar :data="tableBar" @change-table="changeTable" />
+      <!-- 骨架屏：目录数据没回来时，原本这里是一片空白（页脚会直接顶上来，
+           数据到达后整页被推下去一截）。形状与真实结构对齐，所以加载完不跳动。 -->
+      <SkeletonCourseDetail v-if="chaptersLoading && classListData.length === 0" :rows="6" />
 
-        <!-- 课程介绍 -->
-        <ClassAbout
-          v-show="actId === 1"
-          :base-details-data="baseDetailsData"
-          :base-class-teacher="teacherSlides"
-        />
-        <!-- 课程目录 -->
-        <ClassCatalogue
-          v-show="actId === 2"
-          :data="classListData"
-          :is-sign-up="isSignUp"
-          :id="detailsId"
-          :loading="loading"
-        />
-        <!-- 问答模块 -->
-        <ClassAsk
-          v-if="canAsk"
-          v-show="actId === 3"
-          :id="detailsId"
-          :title="baseDetailsData.name"
-        />
-        <!-- 笔记模块 -->
-        <Note v-if="canAsk" v-show="actId === 4" :id="detailsId" />
-        <!-- 用户评价：老项目就是固定文案 -->
-        <div v-show="actId === 5" class="flex h-400px items-center justify-center text-ink-3">
-          暂无数据！
+      <template v-else>
+        <div class="min-w-0 flex-1 rounded-8px bg-white p-30px max-md:p-15px">
+          <TableSwitchBar :data="tableBar" @change-table="changeTable" />
+
+          <!-- 课程介绍 -->
+          <ClassAbout
+            v-show="actId === 1"
+            :base-details-data="baseDetailsData"
+            :base-class-teacher="teacherSlides"
+          />
+          <!-- 课程目录 -->
+          <ClassCatalogue
+            v-show="actId === 2"
+            :data="classListData"
+            :is-sign-up="isSignUp"
+            :id="detailsId"
+            :loading="loading"
+          />
+          <!-- 问答模块 -->
+          <ClassAsk
+            v-if="canAsk"
+            v-show="actId === 3"
+            :id="detailsId"
+            :title="baseDetailsData.name"
+          />
+          <!-- 笔记模块 -->
+          <Note v-if="canAsk" v-show="actId === 4" :id="detailsId" />
+          <!-- 用户评价：老项目就是固定文案 -->
+          <div v-show="actId === 5" class="flex h-400px items-center justify-center text-ink-3">
+            暂无数据！
+          </div>
         </div>
-      </div>
 
-      <div class="w-full shrink-0 md:w-345px">
-        <!-- 常见问题 -->
-        <Ask :data="askData" />
-        <!-- 猜你喜欢 -->
-        <LikeCards :data="likeData" />
-      </div>
+        <div class="w-full shrink-0 md:w-345px">
+          <!-- 常见问题 -->
+          <Ask :data="askData" />
+          <!-- 猜你喜欢 -->
+          <LikeCards :data="likeData" />
+        </div>
+      </template>
     </div>
     <!-- 主体部分 - end -->
   </div>
