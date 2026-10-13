@@ -32,6 +32,15 @@
  * 否则两端行为会漂移，而漂移不会报错、只表现为"某一端偶发验签失败"。
  */
 import { TOKEN_NAME } from '../config/global'
+import { getApiHost } from '../config/proxy'
+
+/**
+ * 后端地址。
+ *
+ * ⚠️ 与 `request.ts` 用**同一个来源**（`getApiHost()`），不要各写一份 ——
+ * 两处漂移的表现是"业务请求正常、唯独登记公钥打到别处"，很难往这上面想。
+ */
+const HOST = getApiHost()
 
 // ==================== 常量 ====================
 
@@ -48,7 +57,17 @@ const HEADER_NONCE = 'X-Tj-Nonce'
 const HEADER_SIGNATURE = 'X-Tj-Signature'
 
 /** 密钥登记接口（走网关，故带 /auth 前缀；StripPrefix=1 后到 auth 是 /v2/sign-keys） */
-const SIGN_KEY_ENDPOINT = '/auth/v2/sign-keys'
+/**
+ * 公钥登记接口。
+ *
+ * ⚠️ 必须拼上 API host，**不能**用相对路径 —— 相对路径会打到**页面自己的源**
+ * （dev 下就是 Vite 服务器 :5173），而不是后端。后果有两层：
+ *   1. 登记恒失败（404），公钥永远登记不上 → 开关一开就是全量 401；
+ *   2. `tj:sign:registered` 永不置位，于是**每个业务请求都会附带一次失败的登记请求**，
+ *      请求数翻倍、控制台持续刷警告。
+ * 实测过：dev 下捕获到的是 `POST http://localhost:5173/auth/v2/sign-keys`。
+ */
+const signKeyEndpoint = (): string => `${HOST}/auth/v2/sign-keys`
 
 // ==================== 编码辅助 ====================
 
@@ -176,7 +195,21 @@ export function ensureSignKeyRegistered(): Promise<void> {
   if (registering) {
     return registering
   }
-  registering = (async () => {
+  /**
+   * ⚠️ `registering` 的清理必须挂在**返回出来的 Promise** 上，不能写在下面这个
+   * async 函数体内的 `finally` 里 —— 这是个很隐蔽的时序坑：
+   *
+   * async 函数会**同步**执行到第一个 `await`。而"还没有 token / 还没有 keyId"这条
+   * 提前 return 的分支在 return 之前**一个 await 都没有**，于是整个函数体（含 finally）
+   * 同步跑完，`finally` 里的 `registering = null` 在**赋值之前**就执行了（那时它本来就是 null）。
+   * 紧接着 `registering = <这面已 resolve 的 Promise>` —— 它就此**永久驻留**，
+   * 之后每次调用都在上面的 `if (registering)` 处早退，**登记永远不会真正执行**。
+   *
+   * 后果：全新浏览器首次访问（必定没有 token）就把这条路堵死，
+   * 登录之后整个页面会话都不会再尝试登记 —— 公钥从未登记，网关查不到公钥，
+   * 开关一开就是全量 401。实测过：首访后连打 8 个业务请求，sign-keys 请求 0 次。
+   */
+  const task = (async () => {
     try {
       const keyId = localStorage.getItem(KEY_ID_KEY)
       const publicKey = localStorage.getItem(PUBLIC_KEY_KEY)
@@ -185,7 +218,7 @@ export function ensureSignKeyRegistered(): Promise<void> {
       if (!keyId || !publicKey || !token) {
         return
       }
-      const res = await fetch(SIGN_KEY_ENDPOINT, {
+      const res = await fetch(signKeyEndpoint(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', authorization: token },
         body: JSON.stringify({ keyId, publicKey, algorithm: 'ES256' }),
@@ -198,9 +231,12 @@ export function ensureSignKeyRegistered(): Promise<void> {
     } catch (e) {
       console.warn('[sign] 公钥登记异常（不影响业务请求）：', e)
     } finally {
-      registering = null
+      // 注意：这里**不要**清 registering（原因见上）
     }
   })()
+  registering = task.finally(() => {
+    registering = null
+  })
   return registering
 }
 
