@@ -41,7 +41,7 @@ app.use(PrimeVue, {
   // **不受 vue-i18n 控制**，必须单独传，否则中文界面里会混进英文（见 locales/index.ts 的说明）。
   locale: getPrimeVueLocale('zh-CN'),
   license:
-    'eyJpZCI6IjE2OWYyNGUxLWQ2MDMtNDAxMC05MzYyLThmZGI1NWU1NWYxZCIsInByb2R1Y3QiOiJQcmltZVVJIiwidGllciI6ImNvbW11bml0eSIsInR5cGUiOiJkZXYiLCJpYXQiOjE3ODgzMzM5MjIsImV4cCI6MTgxOTg2OTkyMn0.PepI5MZswuQhZVRpB2kr98S0VwIeAorfBVQeBpqqZtVdaLiFTTAush7BLimtw8qgs22exdX7wE6KCCnQ352GDA',
+    'eyJpZCI6IjE2OWYyNGUxLWQ2MDMtNDAxMC05MzYyLThmZGI1NWU1NWYxZCIsInByb2R1Y3QiOiJwcmltZXVpIiwidGllciI6ImNvbW11bml0eSIsInR5cGUiOiJkZXYiLCJpYXQiOjE3ODgzMzM5MjIsImV4cCI6MTgxOTg2OTkyMn0.PepI5MZswuQhZVRpB2kr98S0VwIeAorfBVQeBpqqZtVdaLiFTTAush7BLimtw8qgs22exdX7wE6KCCnQ352GDA',
 })
 app.use(ToastService)
 app.use(ConfirmationService)
