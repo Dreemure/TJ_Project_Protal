@@ -360,12 +360,27 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- 广告位：老项目是 1152~2560px 的定高横幅，这里改成整宽裁切，窄屏不塌 -->
-    <div
-      class="h-72px w-full cursor-pointer overflow-hidden transition-opacity duration-200 hover:opacity-92 max-md:h-48px"
-      data-reveal-item
-    >
-      <img :src="advanceImage" alt="" class="h-full w-full object-cover" />
+    <!--
+      广告位：老项目是 1152~2560px 的定高横幅，这里改成整宽裁切，窄屏不塌。
+
+      ⚠️ `transition-opacity` / `hover:opacity-92` 必须放在**内层 `<img>`** 上，
+      不能放在这层容器上。容器带 `data-reveal-item`，它的 `opacity` 是**由 GSAP 补间**的
+      （入场动效补的是 `autoAlpha`）；此时容器上再挂一个 CSS `transition: opacity`
+      就等于两个东西抢同一个属性 —— 实测后果是**补间被中断、并把那一刻的半透明当成终态**：
+
+          容器的 inline opacity 卡在 0.2244，滚进视口、等 3 秒都纹丝不动，
+          而这层底下是白色页面 → 整条横幅看起来"泛白"，
+          且 `data-reveal-done` 已经打上，`collect()` 再也不会收它 ⇒ **永久卡住**。
+
+      同一页另外 3 个带 `data-reveal-item` 的元素全都没有这个 transition，实测 opacity 都是 1；
+      `classList/index.vue` 里那处广告位也没加它。所以这条不是"感觉上不干净"，是实测出来的冲突。
+    -->
+    <div class="h-72px w-full cursor-pointer overflow-hidden max-md:h-48px" data-reveal-item>
+      <img
+        :src="advanceImage"
+        alt=""
+        class="h-full w-full object-cover transition-opacity duration-200 hover:opacity-92"
+      />
     </div>
 
     <!-- 精品好课 -->
