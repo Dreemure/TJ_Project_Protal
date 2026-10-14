@@ -53,7 +53,10 @@ updates:
       time: '09:00'
       timezone: Asia/Shanghai
     open-pull-requests-limit: 5
-    target-branch: main
+    # ⚠️ 同上面的说明：本仓库默认分支是 `master`，**没有 `main`**。
+    #    这里原来写的是 `main` —— 上面那条改了、这条漏了，
+    #    表现为"npm 的检查正常、GitHub Actions 的检查每周报错一次"。
+    target-branch: master
     commit-message:
       prefix: 'chore(ci)'
     groups:

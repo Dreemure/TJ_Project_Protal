@@ -1,0 +1,55 @@
+# 构建上下文排除清单。
+#
+# 为什么必须有：`Dockerfile` 里的 `COPY . .` 会把**构建上下文里的所有东西**打进构建层。
+# 不排除的话，宿主机的 node_modules（几百 MB、且是 Windows 平台的二进制）
+# 会被拷进镜像，既拖慢构建，又可能覆盖容器里 `pnpm install` 装出来的 Linux 依赖 ——
+# 那是"本地能构建、CI 里报错"这类问题的经典来源。
+#
+# 注意 `.dockerignore` 的语法与 `.gitignore` 不完全一样（不支持 `!` 反向例外的所有场景），
+# 这里只做排除，不做出尔反尔的包含。
+
+# 依赖与产物（容器里会重新装、重新构建）
+node_modules
+**/node_modules
+dist
+**/dist
+
+# 版本控制与工具
+.git
+.gitignore
+.github
+.vscode
+.idea
+.hintrc
+.oxlintrc.json.bak
+
+# 测试与报告产物
+test-results
+playwright-report
+blob-report
+coverage
+*.tsbuildinfo
+
+# 本地环境文件：**绝不进镜像**。
+# `.env.example` 保留（它是模板，不含真实值）。
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# 编辑器/系统垃圾
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# 文档：镜像里不需要（要的话看仓库）
+docs
+*.md
+
+# Docker 自身：这些文件由 Dockerfile 单独 COPY，不需要再进上下文
+Dockerfile
+.dockerignore
+docker-compose*.yml
+docker-compose*.yaml

@@ -129,7 +129,23 @@ export const getProxyConfig = (mode?: string): ProxyEnvConfig => {
  *
  * 业务代码优先用它，而不是自己去索引 `proxy[...]` —— 索引写法一旦键名对不上就是
  * 上面那种"整个应用挂掉"的后果，而这里永远不会返回 undefined。
+ *
+ * <h3>构建期覆盖（`VITE_API_HOST`）</h3>
+ *
+ * <p>上面那张表是按 `MODE` 索引的，生产地址写死在源码里。容器化部署
+ * （见 `Dockerfile` 与 `TJ_Project_Api/docker/docker-compose.yaml`）需要把接口指向
+ * compose 里的网关，而那个地址因环境而异 —— 给一个环境变量出口，比为部署改源码安全得多。</p>
+ *
+ * <p><b>未设置时行为与改动前完全一致</b>：`VITE_API_HOST` 未定义时直接落到原来那一行。
+ * 所以本地开发、现有 CI、原有部署都不受影响。</p>
  */
-export const getApiHost = (mode?: string): string => getProxyConfig(mode).host
+export const getApiHost = (mode?: string): string => {
+  const override = import.meta.env.VITE_API_HOST
+  if (typeof override === 'string' && override.length > 0) {
+    // 去掉结尾斜杠：调用方会自己拼 `/course/v2/...`，多一个斜杠就是双斜杠路径
+    return override.replace(/\/+$/, '')
+  }
+  return getProxyConfig(mode).host
+}
 
 export default proxy
