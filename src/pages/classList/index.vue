@@ -519,13 +519,25 @@ onMounted(() => {
       />
     </div>
 
-    <!-- 广告位：老项目是 1152~2560px 的定高横幅，这里改成整宽裁切，窄屏不塌 -->
+    <!--
+      广告位：老项目是 1152~2560px 的定高横幅，这里改成整宽裁切，窄屏不塌。
+
+      ⚠️ hover 的 `transition-opacity` / `hover:opacity-92` 必须放在**内层 `<img>`** 上，
+      不能放在这层容器上 —— 容器带 `data-reveal-item`，它的 `opacity` 由 GSAP 补间
+      （入场动效补 `autoAlpha`），再挂一个 CSS `transition: opacity` 就是两个东西抢同一个属性。
+      首页那处踩过：容器 opacity 卡在 **0.2244** 再也不动，深蓝横幅叠在白底上看起来"泛白"，
+      而且 `data-reveal-done` 已打上、`collect()` 不会再收它 ⇒ 永久卡住（详见 `main/index.vue` 的注释）。
+    -->
     <div
       class="h-72px w-full cursor-pointer overflow-hidden max-md:h-48px"
       data-reveal-item
       @click="router.push('/classSearch')"
     >
-      <img :src="advanceImage" alt="" class="h-full w-full object-cover" />
+      <img
+        :src="advanceImage"
+        alt=""
+        class="h-full w-full object-cover transition-opacity duration-200 hover:opacity-92"
+      />
     </div>
 
     <!-- 精品好课 -->
