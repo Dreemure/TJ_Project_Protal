@@ -44,8 +44,8 @@ export function buildRouteList(autoRoutes: readonly RouteRecordRaw[]): RouteReco
 /**
  * 文件式路由生成的页面路由（已去掉自动生成的 `/`，不含首页重定向与兜底）。
  *
- * 单独导出是为了兼容 `src/stores/permission.ts`：老项目用 `asyncRouterList`
- * 做基于角色的动态路由过滤，这里保持同一份列表，避免两处各算一遍。
+ * 由 {@link buildRouteList} 内部使用（顺序逻辑只留这一处）；
+ * 曾被 `src/stores/permission.ts` 的按角色路由过滤复用，那个 store 是迁移残留、已删除。
  */
 export function getPageRoutes(autoRoutes: readonly RouteRecordRaw[]): RouteRecordRaw[] {
   return autoRoutes.filter((route) => route.path !== '/')

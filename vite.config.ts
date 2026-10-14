@@ -2,8 +2,6 @@ import { fileURLToPath, URL } from 'node:url'
 
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-import { VueHooksPlusResolver } from '@vue-hooks-plus/resolvers'
-import AutoImport from 'unplugin-auto-import/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import Layouts from 'vite-plugin-vue-layouts'
 import { defineConfig, lazyPlugins } from 'vite-plus'
@@ -192,11 +190,3 @@ export default defineConfig({
     },
   },
 })
-
-export const AutoImportDeps = () =>
-  AutoImport({
-    imports: ['vue', 'vue-router'],
-    include: [/\.[tj]sx?$/, /\.vue$/, /\.vue\?vue/, /\.md$/],
-    dts: 'src/auto-imports.d.ts',
-    resolvers: [VueHooksPlusResolver()],
-  })

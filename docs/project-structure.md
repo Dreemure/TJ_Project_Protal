@@ -12,7 +12,7 @@
 TJ_Project_Protal/
 ├── src/
 │   ├── api/              # 接口层：按后端微服务拆分，全量 TS 类型
-│   ├── assets/           # 静态资源：图片、scss、iconfont、tcadpter
+│   ├── assets/           # 静态资源：图片、scss、iconfont
 │   ├── components/       # 跨页面公共组件（Header / Footer / ClassCards …）
 │   ├── composables/      # 可复用的组合式函数（usePageSeo）
 │   ├── config/           # 站点级配置（seo / proxy / global / style）

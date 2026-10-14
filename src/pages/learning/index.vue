@@ -399,12 +399,26 @@ const goBack = (): void => {
 </script>
 
 <template>
+  <!--
+    ⚠️ 桌面端高度必须**减掉 header**，不能再写 `h-screen`。
+    header 是 `sticky` 且仍占文档流（不像老项目那样是 absolute/fixed 浮层），
+    而老项目 `/learning` 是**不带布局的全屏页**（路由上没有 Layout，100vh 从 y=0 开始）。
+    迁到全局布局后页面顶部多出 header，继续按 100vh 排版会让整块面板整体下移一个
+    header 的高度：`scrollY=0` 时只看到 0~100vh，面板底部 60px 落在视口外
+    （实测改前：aside bottom = 1016，视口底 900）。
+
+    用 `var(--header-height)`（= 60px，见 base.scss）而不是写死数字：
+    头部高度只在一处维护，将来变了这里自动跟着走。
+
+    ⚠️ 同时必须解除 `min-h-screen`（`md:min-h-0`）：min-height:100vh 会直接压过 height，
+    只改 height 是看不到效果的（实测改前 min-height 就是 900px）。
+  -->
   <div
     id="learning_Index"
-    class="flex min-h-screen flex-col bg-[#1B2127] text-white md:h-screen md:flex-row"
+    class="flex min-h-screen flex-col bg-[#1B2127] text-white md:h-[calc(100vh-var(--header-height))] md:min-h-0 md:flex-row"
   >
     <!-- 播放区 -->
-    <div class="flex min-h-0 flex-1 flex-col md:h-screen">
+    <div class="flex min-h-0 flex-1 flex-col md:h-[calc(100vh-var(--header-height))]">
       <div class="flex h-60px items-center bg-[#1D1D1D] leading-60px">
         <div class="flex cursor-pointer items-center" @click="goBack">
           <img :src="iconBack" alt="" class="my-8px h-44px w-44px" />
@@ -443,9 +457,9 @@ const goBack = (): void => {
       </div>
     </div>
 
-    <!-- 右侧：目录 / 问答 / 笔记 -->
+    <!-- 右侧：目录 / 问答 / 笔记（高度同上：必须减掉 header，理由见根节点上的注释） -->
     <aside
-      class="relative w-full shrink-0 overflow-hidden bg-[#1B2127] transition-all duration-500 md:h-screen md:w-360px"
+      class="relative w-full shrink-0 overflow-hidden bg-[#1B2127] transition-all duration-500 md:h-[calc(100vh-var(--header-height))] md:w-360px"
       :class="panelClosed ? 'max-md:hidden md:w-0 md:opacity-0' : ''"
     >
       <div
@@ -463,8 +477,14 @@ const goBack = (): void => {
           @click="goCourseDetail"
         />
         <div class="min-w-0">
+          <!--
+            ⚠️ 必须带 `truncate`（= overflow:hidden + text-overflow:ellipsis + white-space:nowrap）。
+            只有 `overflow-hidden` + 定高 `leading-40px` 的话，超长课程名会被**硬切**在半个字上
+            （实测「Java 零基础入门到就业（含 SpringBoot…）」被切成 160px 高、
+            容器只有 40px，`text-overflow` 是 `clip`）—— 看起来像坏掉，而不是"有意省略"。
+          -->
           <div
-            class="h-40px overflow-hidden font-600 leading-40px before:mr-6px before:inline-block before:h-13px before:w-3px before:rounded-2px before:bg-main before:align-middle before:content-['']"
+            class="h-40px truncate font-600 leading-40px before:mr-6px before:inline-block before:h-13px before:w-3px before:rounded-2px before:bg-main before:align-middle before:content-['']"
           >
             {{ learningClassDetails.name }}
           </div>
@@ -480,10 +500,18 @@ const goBack = (): void => {
         </div>
 
         <!-- 目录 -->
-        <div
-          v-show="actId === 1"
-          class="mt-15px min-h-0 flex-1 overflow-y-auto md:h-[calc(100vh-146px)]"
-        >
+        <!--
+          目录滚动区的高度由父级 flex 列分配（`flex-1` + `min-h-0`），**不要写 height**。
+          这里原先有 `md:h-[calc(100vh-146px)]`，是**死声明**：`flex-1` 展开为 `flex: 1 1 0%`，
+          flex-basis 一旦不是 `auto`，主轴尺寸就只由 flex 布局算，`height` 完全不参与 ——
+          浏览器实测（1440×900）：声明值 754px（100vh-146），元素实际高 715px = 父级剩余空间。
+          那个 146 也不是"60(旧导航行)+86"，而是老项目抄过来的**页面内部**偏移：
+          老项目 `/learning` 没有布局（无 header），146 = 顶部课程信息块 116 + 外层 `p-15px`
+          + 目录的 `mt-15px`。它本来就不含 header，所以既不该减 56，也不该按 header 去换算。
+          删掉它不影响渲染（已实测：删前删后目录区矩形完全一致），留着只会让下一个人
+          以为"高度是它管的"，一旦谁去掉 `flex-1` 就会突然生效并算错 116px + 24px。
+        -->
+        <div v-show="actId === 1" class="mt-15px min-h-0 flex-1 overflow-y-auto">
           <Catalogue
             :data="chapters"
             :play-id="String(currentPlayData.sectionId)"

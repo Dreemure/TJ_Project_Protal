@@ -132,8 +132,15 @@ const playSection = (item: SectionItem): void => {
     <Accordion v-model:value="activeChapter">
       <AccordionPanel v-for="item in data" :key="item.id" :value="item.id">
         <AccordionHeader>
-          <div class="h-40px w-full overflow-hidden text-16px leading-40px">
-            <span class="ft-wt-600 inline-block h-40px">{{ item.name }}</span>
+          <!--
+            ⚠️ 必须带 `truncate`：只有 `overflow-hidden` + 定高时，超长章名会被**硬切在半字上**
+            （实测「第一章 Java 快速入门与开发环境搭建完整流程」内容 80px 高、
+            容器只有 40px，`text-overflow` 是 `clip`）—— 看起来像坏掉而不是"有意省略"。
+            ⚠️ 内层 `<span>` 不能加 `inline-block`：inline-block 会形成一个不受父级
+            `text-overflow` 管辖的盒子，省略号就不会出现。用 `align-middle` 保持垂直居中。
+          -->
+          <div class="h-40px w-full truncate text-16px leading-40px">
+            <span class="ft-wt-600 align-middle">{{ item.name }}</span>
           </div>
         </AccordionHeader>
 

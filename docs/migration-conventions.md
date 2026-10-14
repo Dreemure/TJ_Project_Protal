@@ -18,21 +18,21 @@
 
 ## 2. 技术映射表
 
-| 老项目                                     | 本项目                                                 | 说明                                                   |
-| :----------------------------------------- | :----------------------------------------------------- | :----------------------------------------------------- |
-| `element-plus` 组件                        | **PrimeVue 5**                                         | 见下表                                                 |
-| `@element-plus/icons-vue`                  | **PrimeIcons**（`<i class="pi pi-*">`）或项目 iconfont |                                                        |
-| `moment`                                   | **dayjs**（已装 `duration` 插件）                      | 用 `@/utils/tool` 的 `timeFormat` / `amountConversion` |
-| `swiper`                                   | **PrimeVue Carousel**                                  | 轮播场景                                               |
-| `nprogress`                                | 本项目轻量进度条 `@/utils/progress`                    | 无第三方依赖                                           |
-| `qrcode.vue`                               | 见「支付二维码」一节                                   |                                                        |
-| `vite-svg-loader`（`?component` 导入 svg） | `@/assets/*.svg` 用 `<img :src>` 引入                  | 不做 svg 组件化                                        |
-| `createWebHashHistory`                     | `createWebHistory`（本项目已定）                       | 不要改回 hash                                          |
-| 集中式路由 `router/modules/*.js`           | `unplugin-vue-router` 文件式路由                       | 新增页面 = 在 `src/pages/**` 建文件                    |
-| 手写原子类 SCSS                            | **UnoCSS shortcuts**                                   | 见第 4 节                                              |
-| `@/store/modules/*`                        | `@/stores/*`（pinia setup 语法）                       | 已存在，直接用                                         |
-| `@/utils/request.js`                       | `@/utils/request.ts`                                   | 已改写，勿动                                           |
-| `@/api/*.js`                               | `@/api/*.ts`                                           | **已完成，直接调用，勿改**                             |
+| 老项目                                     | 本项目                                                                                     | 说明                                                   |
+| :----------------------------------------- | :----------------------------------------------------------------------------------------- | :----------------------------------------------------- |
+| `element-plus` 组件                        | **PrimeVue 5**                                                                             | 见下表                                                 |
+| `@element-plus/icons-vue`                  | **PrimeIcons**（`<i class="pi pi-*">`）或项目 iconfont                                     |                                                        |
+| `moment`                                   | **dayjs**（已装 `duration` 插件）                                                          | 用 `@/utils/tool` 的 `timeFormat` / `amountConversion` |
+| `swiper`                                   | Banner 走**自研 `DiffSwiper`**（`pages/main/components/`）；讲师轮播用 PrimeVue `Carousel` | 轮播场景                                               |
+| `nprogress`                                | 本项目轻量进度条 `@/utils/progress`                                                        | 无第三方依赖                                           |
+| `qrcode.vue`                               | 见「支付二维码」一节                                                                       |                                                        |
+| `vite-svg-loader`（`?component` 导入 svg） | `@/assets/*.svg` 用 `<img :src>` 引入                                                      | 不做 svg 组件化                                        |
+| `createWebHashHistory`                     | `createWebHistory`（本项目已定）                                                           | 不要改回 hash                                          |
+| 集中式路由 `router/modules/*.js`           | `unplugin-vue-router` 文件式路由                                                           | 新增页面 = 在 `src/pages/**` 建文件                    |
+| 手写原子类 SCSS                            | **UnoCSS shortcuts**                                                                       | 见第 4 节                                              |
+| `@/store/modules/*`                        | `@/stores/*`（pinia setup 语法）                                                           | 已存在，直接用                                         |
+| `@/utils/request.js`                       | `@/utils/request.ts`                                                                       | 已改写，勿动                                           |
+| `@/api/*.js`                               | `@/api/*.ts`                                                                               | **已完成，直接调用，勿改**                             |
 
 ### Element Plus → PrimeVue 组件对照
 

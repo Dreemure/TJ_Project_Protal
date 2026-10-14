@@ -32,6 +32,11 @@
  *
  * 什么时候可以删：上游 tsgo 修好模块增强之后。验证方法 —— 删掉本行跑
  * `pnpm run type-check`，若仍是 0 错误，说明修好了。
+ *
+ * ⚠️ 位置有硬性要求：三斜线指令**必须写在文件首个语句之前**才会被编译器当指令处理，
+ * 放到文件末尾（哪怕内容一模一样）就只是一行普通注释，毫无作用 ——
+ * 这里曾经在尾部也复制了一份，属于"看着有、其实没有"的假保险，已删除；
+ * 上面第 4 行那一份才是生效的。要改动请只动上面那份。
  */
 
 declare module '*.vue' {
@@ -59,4 +64,3 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
-/// <reference types="pinia-plugin-persistedstate" />

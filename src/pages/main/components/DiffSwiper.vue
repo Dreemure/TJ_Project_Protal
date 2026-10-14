@@ -347,6 +347,15 @@ let pauseCount = 0
 const paused = ref(false)
 /** 进度条动画（把"还有多久换图"变成可见的填充） */
 let progressTween: { kill: () => void } | null = null
+/**
+ * 组件是否已经卸载（`cleanup` 跑过）。
+ *
+ * <p>为什么必须有这个本地标记：`createAnimationScope` 是异步的，返回时组件可能已经卸载。
+ * 那一刻 `cleanup()` 读到的 `scope` 还是 null（或已被路由兜底清理），它的 revert 是空操作；
+ * 而 `scope.isReverted()` 同样拦不住 —— 路由兜底清理发生在**跳转那一刻**，
+ * 作用域却是在 await 返回后才注册进去的，两者错开。只有这里能说明"我已经卸载了"。</p>
+ */
+let disposed = false
 
 const clearTimer = (): void => {
   if (timer) {
@@ -513,6 +522,7 @@ const onKeydown = (event: KeyboardEvent): void => {
 
 /** 幂等清理：定时器 / 进度条 / 换图时间线 / 可见性监听 / GSAP 作用域 */
 const cleanup = (): void => {
+  disposed = true
   clearTimer()
   progressTween?.kill()
   progressTween = null
@@ -526,9 +536,31 @@ const cleanup = (): void => {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibilityChange)
-  scope = await createAnimationScope(viewport.value)
-  // await 期间组件可能已经被卸载：此时 scope 已被 cleanup 之外的路径置空，直接退出
-  if (!scope) return
+  const created = await createAnimationScope(viewport.value)
+  /**
+   * ⚠️ `await` 之后**不要**直接 `scope = created`。卸载时 `cleanup()` 读到的 `scope` 还是 null，
+   * 它那次 revert 是空操作；要是再把新作用域赋回去，它就永远没人清理了 —— 而且下面三行会在
+   * **已经卸载**的 DOM 上继续跑：3s 后 `scheduleNext` 的定时器触发 `goTo`，播一次看不见的换图，
+   * 定时器本身也不受任何清理路径管辖（`clearTimer` 只在 cleanup 里调）。
+   *
+   * <p>所以先看两个失效迹象：本地卸载标记 `disposed`、作用域自报的 `isReverted()`
+   * （它已被路由级兜底清理时同样是失效的）。命中就立刻 `revert()` 掉刚建的作用域 ——
+   * 它已经把清理函数注册进路由兜底表，不撤销就会长期留在表里（`pendingCleanups` 非 0）。</p>
+   */
+  if (!created || disposed || created.isReverted()) {
+    created?.revert()
+    return
+  }
+
+  scope = created
+  /**
+   * 自动播放定时器也交给作用域管。
+   *
+   * <p>原来只有 `cleanup()` 会 `clearTimer()`，而清理有**两条**路径：组件卸载（cleanup）
+   * 与路由级兜底 / keep-alive 的 `onDeactivated`（`scope.revert()`）。
+   * 只挂前者的话，后一条路径下定时器会变成无主资源，仍然在已卸载的组件上排期换图。</p>
+   */
+  scope.addCleanup(clearTimer)
   settleAll(current.value)
   resetProgress()
   scheduleNext()
