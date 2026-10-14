@@ -65,14 +65,24 @@ usePageSeo({
 
 <template>
   <div class="relative min-h-[calc(100vh-var(--header-height))] w-full overflow-hidden bg-surface">
-    <!-- 背景视频：纯装饰，移动端隐藏 -->
+    <!--
+      背景视频：纯装饰，移动端隐藏。
+
+      ⚠️ 必须用 `absolute inset-0` 铺满，**不能只写 `h-full`**。
+      父级是 `min-h-[calc(100vh-var(--header-height))]` —— 只有 `min-height`、没有 `height`，
+      而 `height: 100%` 需要一个**确定高度**的父级才能解析；父级没有，它就退化成 `auto`，
+      视频于是按自身宽高比撑高。实测：视频 1920×1080，在 1440 宽的容器里算出 **810px**，
+      而容器是 **840px** ⇒ 底部**恰好露出 30px** 的页面底色 ——
+      表现为一条浅灰横带，很像"布局没对齐"，但它其实是高度解析的坑。
+      `absolute inset-0` 不受父级高度机制影响，父级怎么改都不会再有缝。
+    -->
     <video
       autoplay
       loop
       muted
       playsinline
       preload="auto"
-      class="hidden h-full w-full object-cover md:block"
+      class="absolute inset-0 hidden h-full w-full object-cover md:block"
     >
       <source src="@/assets/login.mp4" type="video/mp4" />
     </video>

@@ -31,10 +31,17 @@ import Header from '@/components/Header.vue'
  * 隐藏页脚后页面高度正好等于视口（60 + 840 = 900），**一像素都不滚动**，
  * 这才是这些页面本来要的全屏沉浸感。
  *
+ * <h3>`/login` 为什么也在名单里</h3>
+ * 它和 `/learning` 是同一类：根节点是 `min-h-[calc(100vh-var(--header-height))]`，
+ * 高度契约同样是"整屏"（页面本身还带全屏背景视频，滚动会露出边）。
+ * 加上它之后 60 + 840 = 900，同样不再滚动。
+ * ⚠️ 代价是登录页没有页脚 —— 对登录页来说这是常规做法，但如果你希望登录页保留页脚，
+ * 把它从这里删掉即可（那一行就是全部的开关）。
+ *
  * ⚠️ 新增全屏页时记得加到这里；反之某个页面如果开始需要页脚
  * （例如加了推荐位），就应该把它从这里删掉，并改掉它自己的高度契约。
  */
-const IMMERSIVE_ROUTES = ['/learning']
+const IMMERSIVE_ROUTES = ['/learning', '/login']
 
 const route = useRoute()
 
