@@ -132,13 +132,22 @@ jobs:
         env:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
 
-      - name: 上传构建产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist
-          retention-days: 7
-          if-no-files-found: error
+      # ⚠️ 这里**不再上传 dist**（原来是 `name: dist` / `path: dist`）。
+      #
+      #    原因：GitHub Actions 的产物配额是**账号级**的（免费额度 500 MB，五个仓库共用），
+      #    而 `dist/` 单次约 **19.2 MB**、本仓库约 2.8 次/天 —— 光这一项 7 天稳态就 ~372 MB；
+      #    管理端那边还有 ~464 MB，合计 ~836 MB，**必然再次撑爆**。
+      #
+      #    撑爆的后果不是"这个仓库失败"，而是**账号下所有仓库的上传一起失败**：
+      #        Failed to CreateArtifact: Artifact storage quota has been hit.
+      #    实测就是这么发生的 —— 主后端一个仓库传了 11.76 GB 的 fat jar，
+      #    把用户端 / 管理端 / 小程序端 / 小程序后端的 CI 一起弄红。
+      #    所以"少传一点"不是洁癖，是在保护另外四个仓库。
+      #
+      #    dist 是**可复现的构建产物**：上面「校验构建产物」已经验过
+      #    `dist/index.html`、`dist/robots.txt` 存在，配了 `VITE_SITE_URL` 时还验过
+      #    `dist/sitemap.xml` —— 那才是需要守的门禁。
+      #    要看具体产物，本地 `pnpm run build-only` 出来的是同一份。
 
   e2e:
     name: 端到端测试（Playwright）
