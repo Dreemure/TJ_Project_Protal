@@ -8,11 +8,14 @@
 
 ## 1. 三层职责
 
-| 层     | 位置                                                             | 负责                                                                            |
-| :----- | :--------------------------------------------------------------- | :------------------------------------------------------------------------------ |
-| 站点级 | `src/config/seo.ts`                                              | 站点名、域名、品牌实体、默认图、社交账号；`absoluteUrl` / `assetUrl` 等拼接工具 |
-| 页面级 | `src/composables/usePageSeo.ts` + 各页调用                       | 每个页面的 title / description / canonical / 索引策略 / JSON-LD                 |
-| 构建期 | `scripts/vite-plugin-seo-files.ts` + `scripts/gen-seo-assets.py` | 生成 `dist/robots.txt` 与 `dist/sitemap.xml`                                    |
+| 层     | 位置                                       | 负责                                                                            |
+| :----- | :----------------------------------------- | :------------------------------------------------------------------------------ |
+| 站点级 | `src/config/seo.ts`                        | 站点名、域名、品牌实体、默认图、社交账号；`absoluteUrl` / `assetUrl` 等拼接工具 |
+| 页面级 | `src/composables/usePageSeo.ts` + 各页调用 | 每个页面的 title / description / canonical / 索引策略 / JSON-LD                 |
+| 构建期 | `scripts/vite-plugin-seo-files.ts`         | 生成 `dist/robots.txt` 与 `dist/sitemap.xml`                                    |
+
+> 站点级里引用到的两张图（`/og-default.jpg`、`/logo.png`）是**直接提交在 `public/` 里的静态资源**，
+> 不由构建产出 —— 尺寸与用途见下面第 5.1 节。
 
 **域名只能有一个来源**：所有绝对地址都经 `absoluteUrl()`，
 页面里**不允许硬编码域名**（换域名时漏改一处就是一个错误的高亮链接或 canonical）。
@@ -104,6 +107,27 @@ VITE_SITE_URL=https://www.example.com   # 含协议，结尾不要带 /
 
 > CI 的 `build` job 会校验这些产物：`dist/index.html` 与 `dist/robots.txt` 必须存在，
 > 配了 `VITE_SITE_URL` 时还必须有 `dist/sitemap.xml`（见 [`continuous-integration.md`](continuous-integration.md)）。
+
+### 5.1 两张分享图是**静态资源**，不由构建产出
+
+`src/config/seo.ts` 引用的两张图**不在构建期生成**，而是直接提交在 `public/` 里、
+由 Vite 原样拷到 `dist/` 根目录：
+
+| 文件                    | 尺寸     | 用途                                                           |
+| :---------------------- | :------- | :------------------------------------------------------------- |
+| `public/og-default.jpg` | 1200×630 | `DEFAULT_OG_IMAGE` —— 默认的 `og:image`（Open Graph 推荐尺寸） |
+| `public/logo.png`       | 512×512  | `SITE_LOGO` —— 结构化数据 `Organization.logo`                  |
+
+**它们必须在仓库里**：缺少会让 `og:image` 与 `Organization.logo` 在线上 404，
+而这种 404 在本地开发时看不出来（社交平台抓取才暴露）。
+
+> 这两张图原先由一个离线脚本 `scripts/gen-seo-assets.py` 生成（Pillow 绘制，
+> 品牌色取自 `index.html` 的 `theme-color`）。那个脚本**已删除** ——
+> 它写死了 Windows 字体路径（`C:/Windows/Fonts/msyh*.ttc`），在 Linux / macOS 上跑不了，
+> 而产物本身已经稳定，没有必要让仓库长期背着一个只在单一平台可用的工具。
+>
+> **需要重新生成时**：按上表的尺寸与用途重做即可，品牌色 `#0066b3`（深色端 `#004278`）、
+> 强调色 `#ffc43d`，文案为"天机学堂 / 在线 IT 职业教育平台"。改完**记得把新的图一起提交**。
 
 ---
 

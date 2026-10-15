@@ -26,7 +26,7 @@ TJ_Project_Protal/
 │   ├── App.vue
 │   └── main.ts           # 应用入口：安装插件 + 注册语言副作用
 ├── docs/                 # 文档（索引见 docs/README.md）
-├── scripts/              # 构建期插件（vite-plugin-seo-files.ts / gen-seo-assets.py）
+├── scripts/              # 构建期插件（vite-plugin-seo-files.ts）
 ├── e2e/                  # Playwright 端到端测试
 ├── public/               # 原样拷贝到 dist 根目录的静态文件
 ├── .github/              # CI 工作流 + 共用 setup Action + dependabot
@@ -120,8 +120,13 @@ pages/classSearch/
 
 ### `scripts/` —— 构建期，不进运行时包
 
-- `vite-plugin-seo-files.ts`：构建时产出 `robots.txt` 与 `sitemap.xml`。
-- `gen-seo-assets.py`：离线生成 SEO 资源（如 og 图）的脚本，手动运行，不参与构建。
+- `vite-plugin-seo-files.ts`：构建时产出 `dist/robots.txt` 与 `dist/sitemap.xml`，
+  并在 dev / preview 下用中间件直接提供（不必先构建）。
+
+> 这里原先还有一个 `gen-seo-assets.py`（Pillow 离线生成 `public/og-default.jpg`
+> 与 `public/logo.png`）。**已删除** —— 它写死了 Windows 字体路径，只在单一平台可用，
+> 而两张产物本身已稳定并提交在 `public/`。需要重做时的尺寸、品牌色与文案记在
+> [`seo.md`](seo.md) 第 5.1 节。
 
 ---
 
