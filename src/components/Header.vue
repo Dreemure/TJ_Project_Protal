@@ -305,6 +305,7 @@ watch(
       <div class="ml-auto flex shrink-0 items-center gap-16px md:gap-20px">
         <!-- 语言切换：桌面端常驻；移动端在抽屉里也放一个（否则窄屏切不了语言） -->
         <LanguageSwitch class="hidden md:flex" />
+        <router-link to="/assistant" class="text-sm">学习助手</router-link>
         <!-- 购物车 -->
         <div
           v-if="isLoggedIn"
@@ -412,6 +413,12 @@ watch(
       </div>
 
       <ul class="fx-fd-col gap-4px text-14px">
+        <li
+          class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
+          @click="go('/assistant')"
+        >
+          学习助手
+        </li>
         <li
           class="cursor-pointer rounded-4px px-10px py-12px hover:bg-surface"
           @click="go('/main')"

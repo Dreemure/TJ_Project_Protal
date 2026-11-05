@@ -33,7 +33,7 @@
 | `build`   | 生产构建     | `build-only` + **产物校验** + 上传 artifact                          | 15 min |
 | `e2e`     | 端到端测试   | 缓存/安装 chromium → 构建 → `test:e2e --project=chromium` → 上传报告 | 20 min |
 | `audit`   | 依赖安全审计 | `pnpm audit --audit-level=high`，**不阻断合并**                      | 10 min |
-| `ci-ok`   | **聚合门禁** | `needs: [quality, test, build, e2e]` + `if: always()`，汇总结果      | 5 min  |
+| `ci-ok`   | **汇总检查** | `needs: [quality, test, build, e2e]` + `if: always()`，汇总结果      | 5 min  |
 
 ---
 
@@ -43,7 +43,7 @@
    改一处要改三处，漏一处就是"本地绿、CI 红"。
    ⚠️ 复合 Action 在**当前仓库**里，所以调用方必须先 `actions/checkout`。
 
-2. **`ci-ok` 聚合门禁**：分支保护只需要勾**这一个** check，将来加减 job 不用回头改仓库设置。
+2. **`ci-ok` 汇总检查**：分支保护只需要勾**这一个** check，将来加减 job 不用回头改仓库设置。
    用 `if: always()` + 检查 `needs.*.result`，保证"上游被取消"也能正确判定为不通过。
 
 3. **`audit` 不阻断**：`pnpm audit` 会因为上游刚爆出的漏洞而红，那种红与本次改动无关，

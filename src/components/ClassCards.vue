@@ -37,6 +37,11 @@ const priceText = computed(() =>
   priceValue.value === 0 ? '免费' : `￥ ${(priceValue.value / 100).toFixed(2)}`,
 )
 
+const scoreText = computed(() => {
+  const score = Number(props.data?.score ?? 0)
+  return score > 0 ? (score / 10).toFixed(1) : '暂无评价'
+})
+
 /** 课程名，搜索页带 <em> 高亮片段，用 v-html 渲染 */
 const courseName = computed(() => props.data?.name ?? '')
 
@@ -87,8 +92,7 @@ const goDetails = (): void => {
       </div>
 
       <template v-else-if="isLike">
-        <!-- 老项目这里把评分写死成 4.9，保持一致；如后续接口给出 score 再改成真实值 -->
-        <div class="ft-cl-des"><span>评分：</span> 4.9</div>
+        <div class="ft-cl-des"><span>评分：</span> {{ scoreText }}</div>
         <div class="fx-sb ft-cl-des">
           <!-- 老项目 like 形态复用 sections 字段展示播放次数，沿用其字段语义 -->
           <span>{{ data.sections }} 次播放</span>

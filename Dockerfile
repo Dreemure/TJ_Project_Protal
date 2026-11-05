@@ -52,7 +52,7 @@ ENV VITE_SITE_URL=${VITE_SITE_URL}
 
 # 用 build-only（= `vp build`）而不是 build：后者是
 # `run-p type-check "build-only"`，会再跑一遍 vue-tsc。
-# 类型检查属于 CI 的门禁职责（.github/workflows/ci.yaml 的 quality job），
+# 类型检查属于 CI 的必须通过的检查职责（.github/workflows/ci.yaml 的 quality job），
 # 在镜像构建里重复跑一遍只是拖慢构建。
 RUN pnpm run build-only
 

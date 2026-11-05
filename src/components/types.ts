@@ -31,6 +31,8 @@ export interface CourseCardData {
   sold?: number
   /** 价格，单位：分；0 表示免费 */
   price?: number | string
+  /** 课程评分，0 到 100，45 表示 4.5 星 */
+  score?: number | string
 }
 
 /**

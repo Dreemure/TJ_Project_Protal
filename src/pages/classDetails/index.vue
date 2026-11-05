@@ -7,9 +7,11 @@ import { useBoolean, useRequest } from 'vue-hooks-plus'
 
 import { getCourseLearning } from '@/api/class'
 import { getClassDetails, getClassList, getClassTeachers } from '@/api/classDetails'
+import { getEvaluationPage, getEvaluationSummary } from '@/api/evaluation'
 import { enrolledFreeCourse, putCarts } from '@/api/order'
 import { unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
+import type { CourseEvaluationSummaryVO, CourseEvaluationVO } from '@/api/evaluation'
 import iconWeixin from '@/assets/icon_weixin.svg'
 import Breadcrumb from '@/components/Breadcrumb.vue'
 import Empty from '@/components/Empty.vue'
@@ -54,7 +56,7 @@ const userStore = useUserStore()
  * 所以这里取 query.id（原骨架取的是 query.detailsId / params.id，拿不到课程 id，
  * 会让下面 JSON-LD 里的 Course.identifier 丢掉）。
  *
- * ⚠️ id 是雪花号：后端保留了 `BrowserCompatible`，下发到前端就是**字符串**，
+ * id 是雪花号：后端保留了 `BrowserCompatible`，下发到前端就是**字符串**，
  * 所以这里**原样保留字符串**、不 `Number()`（`Number('1587999779978223618')` 会变成
  * `1587999779978223600`，请求就打到了不存在的课程上）；取不到 id 时是空串，
  * 与原来回退 `0` 的语义一致（下面的请求照发、页面走空状态）。
@@ -182,6 +184,18 @@ const cateName = computed(
 )
 /** 「问答 / 笔记」两个 tab 需要登录且已报名 */
 const canAsk = computed(() => userStore.isLogin() && isSignUp.value)
+
+/** 评价汇总和公开评价列表，课程详情页直接展示真实数据。 */
+const { data: evaluationSummaryData } = useRequest(
+  () => getEvaluationSummary(detailsId.value),
+  { formatResult: unwrapData<CourseEvaluationSummaryVO> },
+)
+const { data: evaluationPageData } = useRequest(
+  () => getEvaluationPage({ courseId: detailsId.value, pageNo: 1, pageSize: 10 }),
+  { formatResult: unwrapData<{ list: CourseEvaluationVO[]; total: number; pages: number }> },
+)
+const evaluationSummary = computed(() => evaluationSummaryData.value)
+const evaluations = computed(() => evaluationPageData.value?.list ?? [])
 
 // ===== tab 数据（老项目是写死的两份静态数据） =====
 const loggedTable: TableSwitchItem[] = [
@@ -608,7 +622,9 @@ usePageSeo(() => {
                 </div>
                 <div>
                   <div class="mb-10px text-14px text-ink-3">评分</div>
-                  <div class="text-18px font-600">{{ (score / 10).toFixed(1) }}</div>
+                  <div class="text-18px font-600">
+                    {{ score > 0 ? (score / 10).toFixed(1) : '暂无评价' }}
+                  </div>
                 </div>
               </div>
 
@@ -715,9 +731,31 @@ usePageSeo(() => {
           />
           <!-- 笔记模块 -->
           <Note v-if="canAsk" v-show="actId === 4" :id="detailsId" />
-          <!-- 用户评价：老项目就是固定文案 -->
-          <div v-show="actId === 5" class="flex h-400px items-center justify-center text-ink-3">
-            暂无数据！
+          <!-- 用户评价 -->
+          <div v-show="actId === 5" class="space-y-20px">
+            <div class="flex flex-wrap items-center gap-20px rounded-8px bg-surface p-20px">
+              <div>
+                <div class="text-14px text-ink-3">综合评分</div>
+                <div class="text-28px font-600">
+                  {{ evaluationSummary?.avgScore?.toFixed(1) ?? '0.0' }}
+                </div>
+              </div>
+              <div class="text-14px text-ink-3">
+                {{ evaluationSummary?.total ?? 0 }} 条评价 · 好评率 {{ evaluationSummary?.goodRate ?? 0 }}%
+              </div>
+            </div>
+            <div v-if="evaluations.length" class="space-y-15px">
+              <div v-for="item in evaluations" :key="item.id" class="border-b border-solid border-ink-5 pb-15px">
+                <div class="flex items-center gap-10px">
+                  <img v-if="item.userIcon" :src="item.userIcon" alt="" class="h-32px w-32px rounded-full" />
+                  <span class="text-14px font-500">{{ item.userName || (item.anonymous ? '匿名用户' : '用户') }}</span>
+                  <span class="text-14px text-main">{{ item.score }} 星</span>
+                  <span class="ml-auto text-12px text-ink-3">{{ item.createTime || '' }}</span>
+                </div>
+                <div v-if="item.content" class="mt-10px text-14px leading-24px text-ink-2">{{ item.content }}</div>
+              </div>
+            </div>
+            <div v-else class="flex h-240px items-center justify-center text-ink-3">暂无评价，欢迎留下第一条评价。</div>
           </div>
         </div>
 

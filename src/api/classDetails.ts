@@ -388,9 +388,9 @@ export const putLiked = (params: PutLikedParams): Promise<ApiResponse<null>> =>
  * `bizIds` 用逗号拼接：Spring 的 `@RequestParam List<Long>` 支持逗号分隔，
  * 而 axios 默认数组序列化成 `bizIds[]=1`，参数名对不上。
  */
-export const getLikedIds = (bizIds: Id[]): Promise<ApiResponse<Id[]>> =>
+export const getLikedIds = (bizIds: Id[], bizType: LikeBizType): Promise<ApiResponse<Id[]>> =>
   request({
     url: `${REMARK_API_PREFIX}/v2/likes/list`,
     method: 'get',
-    params: { bizIds: bizIds.join(',') },
+    params: { bizIds: bizIds.join(','), bizType },
   })

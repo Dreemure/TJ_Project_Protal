@@ -102,7 +102,7 @@
 | **多语言 i18n**     | ✅ **新增** | 基础设施 + 外壳已接入，详见 `docs/i18n.md`                                                               |
 | 单元测试            | ✅          | Vitest，34 个用例                                                                                        |
 | 端到端测试          | ✅          | Playwright（冒烟：首页可打开、未知路径落 404）                                                           |
-| CI                  | ✅          | 6 个 job：质量 / 单测 / 构建 / E2E / 依赖审计 / 聚合门禁                                                 |
+| CI                  | ✅          | 6 个 job：质量 / 单测 / 构建 / E2E / 依赖审计 / 汇总检查                                                 |
 | 依赖自动更新        | ✅          | Dependabot（npm + GitHub Actions）                                                                       |
 | 移动端适配          | ✅          | `postcss-pxtorem` + UnoCSS 响应式前缀                                                                    |
 | **TypeScript 加速** | ⚠️          | 已换成 `typescript-native-bridge`，但会报出 67 个循环推断诊断，详见 `docs/typescript-native-bridge.md`   |

@@ -144,4 +144,5 @@ export const likeNote = (bizId: Id, liked: boolean): Promise<ApiResponse<null>> 
  *
  * 为什么需要：`NoteVO` 不含点赞状态，只能拿当前页的笔记 id 批量问一次 tj-remark。
  */
-export const getLikedNoteIds = (bizIds: Id[]): Promise<ApiResponse<Id[]>> => getLikedIds(bizIds)
+export const getLikedNoteIds = (bizIds: Id[]): Promise<ApiResponse<Id[]>> =>
+  getLikedIds(bizIds, LIKE_BIZ_TYPE.NOTE)
