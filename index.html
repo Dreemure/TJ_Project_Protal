@@ -69,11 +69,94 @@
       [v-cloak] {
         display: block;
       }
+
+      /* Vue 还没挂载前的静态首屏占位；挂载后 #app 内容会被 Vue 替换。 */
+      .boot-skeleton {
+        min-height: 100vh;
+        padding: 18px 24px 48px;
+        box-sizing: border-box;
+      }
+      .boot-skeleton__bar,
+      .boot-skeleton__hero,
+      .boot-skeleton__title,
+      .boot-skeleton__card {
+        background: linear-gradient(90deg, #e3e8ef 25%, #f3f5f8 37%, #e3e8ef 63%);
+        background-size: 400% 100%;
+        animation: boot-skeleton-shimmer 1.4s ease infinite;
+        border-radius: 8px;
+      }
+      .boot-skeleton__bar {
+        height: 42px;
+        margin: 0 auto 20px;
+        max-width: 1200px;
+      }
+      .boot-skeleton__hero {
+        height: 180px;
+        margin: 0 auto 24px;
+        max-width: 1200px;
+      }
+      .boot-skeleton__title {
+        width: 180px;
+        height: 24px;
+        margin: 0 auto 16px;
+        max-width: 1200px;
+      }
+      .boot-skeleton__grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      .boot-skeleton__card {
+        height: 210px;
+      }
+      @keyframes boot-skeleton-shimmer {
+        0% {
+          background-position: 100% 0;
+        }
+        100% {
+          background-position: -100% 0;
+        }
+      }
+      @media (max-width: 768px) {
+        .boot-skeleton {
+          padding: 12px 14px 24px;
+        }
+        .boot-skeleton__grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-skeleton__bar,
+        .boot-skeleton__hero,
+        .boot-skeleton__title,
+        .boot-skeleton__card {
+          animation: none;
+        }
+      }
     </style>
   </head>
 
   <body>
-    <div id="app" v-cloak></div>
+    <div id="app" v-cloak aria-busy="true">
+      <div class="boot-skeleton" aria-hidden="true">
+        <div class="boot-skeleton__bar"></div>
+        <div class="boot-skeleton__hero"></div>
+        <div class="boot-skeleton__title"></div>
+        <div class="boot-skeleton__grid">
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+          <div class="boot-skeleton__card"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
