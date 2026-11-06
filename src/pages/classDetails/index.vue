@@ -186,10 +186,9 @@ const cateName = computed(
 const canAsk = computed(() => userStore.isLogin() && isSignUp.value)
 
 /** 评价汇总和公开评价列表，课程详情页直接展示真实数据。 */
-const { data: evaluationSummaryData } = useRequest(
-  () => getEvaluationSummary(detailsId.value),
-  { formatResult: unwrapData<CourseEvaluationSummaryVO> },
-)
+const { data: evaluationSummaryData } = useRequest(() => getEvaluationSummary(detailsId.value), {
+  formatResult: unwrapData<CourseEvaluationSummaryVO>,
+})
 const { data: evaluationPageData } = useRequest(
   () => getEvaluationPage({ courseId: detailsId.value, pageNo: 1, pageSize: 10 }),
   { formatResult: unwrapData<{ list: CourseEvaluationVO[]; total: number; pages: number }> },
@@ -741,21 +740,37 @@ usePageSeo(() => {
                 </div>
               </div>
               <div class="text-14px text-ink-3">
-                {{ evaluationSummary?.total ?? 0 }} 条评价 · 好评率 {{ evaluationSummary?.goodRate ?? 0 }}%
+                {{ evaluationSummary?.total ?? 0 }} 条评价 · 好评率
+                {{ evaluationSummary?.goodRate ?? 0 }}%
               </div>
             </div>
             <div v-if="evaluations.length" class="space-y-15px">
-              <div v-for="item in evaluations" :key="item.id" class="border-b border-solid border-ink-5 pb-15px">
+              <div
+                v-for="item in evaluations"
+                :key="item.id"
+                class="border-b border-solid border-ink-5 pb-15px"
+              >
                 <div class="flex items-center gap-10px">
-                  <img v-if="item.userIcon" :src="item.userIcon" alt="" class="h-32px w-32px rounded-full" />
-                  <span class="text-14px font-500">{{ item.userName || (item.anonymous ? '匿名用户' : '用户') }}</span>
+                  <img
+                    v-if="item.userIcon"
+                    :src="item.userIcon"
+                    alt=""
+                    class="h-32px w-32px rounded-full"
+                  />
+                  <span class="text-14px font-500">{{
+                    item.userName || (item.anonymous ? '匿名用户' : '用户')
+                  }}</span>
                   <span class="text-14px text-main">{{ item.score }} 星</span>
                   <span class="ml-auto text-12px text-ink-3">{{ item.createTime || '' }}</span>
                 </div>
-                <div v-if="item.content" class="mt-10px text-14px leading-24px text-ink-2">{{ item.content }}</div>
+                <div v-if="item.content" class="mt-10px text-14px leading-24px text-ink-2">
+                  {{ item.content }}
+                </div>
               </div>
             </div>
-            <div v-else class="flex h-240px items-center justify-center text-ink-3">暂无评价，欢迎留下第一条评价。</div>
+            <div v-else class="flex h-240px items-center justify-center text-ink-3">
+              暂无评价，欢迎留下第一条评价。
+            </div>
           </div>
         </div>
 

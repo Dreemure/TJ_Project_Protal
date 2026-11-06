@@ -260,6 +260,6 @@ node -e "console.log(require.resolve('typescript'))"   # → 官方 typescript 6
 | ---------------------------------- | --------------------------------------------------------------------------------- |
 | 要不要接入                         | **已接入**（`pnpm-workspace.yaml`，已验证 TNB ACTIVE）                            |
 | `pnpm run type-check` 现在什么状态 | **0 error** —— 67 个诊断已全部按第 4 节的两类修法修完                             |
-| CI 会红吗                          | **不会** —— CI 的类型必须通过的检查是 `vp check`，它不使用 `vue-tsc`                        |
+| CI 会红吗                          | **不会** —— CI 的类型必须通过的检查是 `vp check`，它不使用 `vue-tsc`              |
 | 编辑器能用吗                       | 能，需要按第 3 节设置 `js/ts.tsdk.path` 并选 Workspace Version                    |
 | 收益                               | `vue-tsc -b` 类全程序检查官方实测约 **3×** 提速（TNB 官方基准，本项目未单独测量） |
