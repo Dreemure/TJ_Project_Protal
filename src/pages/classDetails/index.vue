@@ -6,7 +6,12 @@ import Skeleton from 'primevue/skeleton'
 import { useBoolean, useRequest } from 'vue-hooks-plus'
 
 import { getCourseLearning } from '@/api/class'
-import { getClassDetails, getClassList, getClassTeachers } from '@/api/classDetails'
+import {
+  getClassDetails,
+  getClassList,
+  getClassTeachers,
+  recordCourseView,
+} from '@/api/classDetails'
 import { getEvaluationPage, getEvaluationSummary } from '@/api/evaluation'
 import { enrolledFreeCourse, putCarts } from '@/api/order'
 import { unwrapData } from '@/api/types'
@@ -251,6 +256,7 @@ const likeData: LikeCardItem[] = [
 
 onMounted(() => {
   // 详情 / 讲师 / 目录由 useRequest 自动执行；是否已购要登录后才查，所以这里手动触发
+  void recordCourseView(detailsId.value).catch(() => undefined)
   if (userStore.isLogin()) {
     loadLearning()
   }

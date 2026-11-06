@@ -135,6 +135,13 @@ export const getClassDetails = (id: Id): Promise<ApiResponse<CourseBaseInfo>> =>
     method: 'get',
   })
 
+/** 记录一次公开课程详情浏览；Redis 统计失败不会影响详情展示。 */
+export const recordCourseView = (id: Id): Promise<ApiResponse<number>> =>
+  request({
+    url: `${COURSE_API_PREFIX}/v2/courses/${id}/views`,
+    method: 'post',
+  })
+
 // 查询课程老师
 export const getClassTeachers = (id: Id): Promise<ApiResponse<CourseTeacher[]>> =>
   request({
