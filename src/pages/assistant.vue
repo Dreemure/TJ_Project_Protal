@@ -8,6 +8,8 @@ import {
   type AiSession,
   type AiMessage,
   type AiCourse,
+  type AiReference,
+  type AiVote,
 } from '@/api/aigc'
 const router = useRouter()
 const capabilities = ref({ chatEnabled: false, audioEnabled: false })
@@ -28,6 +30,9 @@ async function refresh() {
 }
 async function create() {
   if (busy.value) return
+  await createSession()
+}
+async function createSession() {
   const session = await aiRequest<AiSession>('/session', { method: 'POST' })
   sessionId.value = session.id
   messages.value = []
@@ -37,10 +42,12 @@ async function create() {
 }
 async function select(session: AiSession) {
   if (busy.value) return
+  const next = await aiRequest<AiMessage[]>('/session/' + session.id)
+  if (busy.value) return
   sessionId.value = session.id
   courses.value = []
   orderIds.value = []
-  messages.value = await aiRequest<AiMessage[]>('/session/' + session.id)
+  messages.value = next
 }
 async function remove(session: AiSession) {
   if (busy.value || !window.confirm('删除这个会话？')) return
@@ -68,35 +75,57 @@ async function rename(session: AiSession) {
 function showError(e: unknown) {
   error.value = e instanceof Error ? e.message : '操作失败'
 }
-async function send() {
-  const text = question.value.trim()
+async function send(regenerateMessageId?: string) {
+  const previous = regenerateMessageId ? messages.value.slice(-2) : []
+  const text = previous[0]?.content ?? question.value.trim()
   if (!text || busy.value || initializing.value || !capabilities.value.chatEnabled) return
   error.value = ''
   courses.value = []
   orderIds.value = []
+  busy.value = true
+  controller = new AbortController()
+  let answer: AiMessage | undefined
   try {
-    if (!sessionId.value) await create()
-    busy.value = true
-    question.value = ''
+    if (!sessionId.value) await createSession()
+    if (controller.signal.aborted) return
+    if (regenerateMessageId) messages.value.splice(-2)
+    else question.value = ''
     messages.value.push({ role: 'user', content: text }, { role: 'assistant', content: '' })
-    const answer = messages.value[messages.value.length - 1]!
-    controller = new AbortController()
-    await streamChat(sessionId.value, text, controller.signal, (event) => {
-      if (event.eventType === 'data') answer.content += String(event.eventData)
-      if (event.eventType === 'param') {
-        const tool = event.eventData as { name: string; data: unknown }
-        if (tool.name === 'searchCourses') courses.value = tool.data as AiCourse[]
-        if (tool.name === 'courseInfo') courses.value = [tool.data as AiCourse]
-        if (tool.name === 'prePlaceOrder')
-          orderIds.value = ((tool.data as { courses?: AiCourse[] }).courses ?? []).map((course) =>
-            String(course.id),
-          )
-      }
-      void nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }))
-    })
+    answer = messages.value[messages.value.length - 1]!
+    const reply = answer
+    await streamChat(
+      sessionId.value,
+      text,
+      controller.signal,
+      (event) => {
+        if (event.eventType === 'data') reply.content += String(event.eventData)
+        if (event.eventType === 'message') reply.id = String(event.eventData)
+        if (event.eventType === 'references') reply.references = event.eventData as AiReference[]
+        if (event.eventType === 'param') {
+          const tool = event.eventData as { name: string; data: unknown }
+          if (tool.name === 'searchCourses') courses.value = tool.data as AiCourse[]
+          if (tool.name === 'courseInfo') courses.value = [tool.data as AiCourse]
+          if (tool.name === 'prePlaceOrder')
+            orderIds.value = ((tool.data as { courses?: AiCourse[] }).courses ?? []).map((course) =>
+              String(course.id),
+            )
+        }
+        void nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }))
+      },
+      regenerateMessageId,
+    )
   } catch (e) {
-    if (!(e instanceof DOMException && e.name === 'AbortError')) showError(e)
+    if (!(e instanceof DOMException && e.name === 'AbortError')) {
+      showError(e)
+      if (!regenerateMessageId && !answer?.id) question.value = text
+    }
   } finally {
+    if (answer && regenerateMessageId && !answer.id) {
+      messages.value.splice(-2, 2, ...previous)
+    } else if (answer && !answer.content) {
+      messages.value.splice(-2)
+      question.value = text
+    }
     busy.value = false
     controller = undefined
     await refresh().catch(showError)
@@ -107,8 +136,19 @@ async function stop() {
     await aiRequest('/chat/stop?sessionId=' + sessionId.value, { method: 'POST' })
   } catch (e) {
     showError(e)
-  } finally {
     controller?.abort()
+  }
+}
+async function feedback(message: AiMessage, vote: AiVote) {
+  const choice = vote === message.feedback ? 'clear' : vote
+  try {
+    await aiRequest('/session/' + sessionId.value + '/feedback', {
+      method: 'PUT',
+      body: JSON.stringify({ messageId: message.id, vote: choice }),
+    })
+    message.feedback = choice === 'clear' ? undefined : choice
+  } catch (e) {
+    showError(e)
   }
 }
 async function speak(content: string) {
@@ -177,6 +217,15 @@ onBeforeUnmount(() => {
         <article v-for="(message, index) in messages" :key="index" :class="message.role">
           <b>{{ message.role === 'user' ? '我' : '学习助手' }}</b>
           <p>{{ message.content || (busy ? '正在思考…' : '暂无回复') }}</p>
+          <details v-if="message.references?.length">
+            <summary>参考资料</summary>
+            <ol>
+              <li v-for="(source, sourceIndex) in message.references" :key="sourceIndex">
+                <strong>{{ source.title }}{{ source.source ? ' · ' + source.source : '' }}</strong>
+                <p>{{ source.text }}</p>
+              </li>
+            </ol>
+          </details>
           <button
             v-if="
               message.role === 'assistant' && message.content && !busy && capabilities.audioEnabled
@@ -185,6 +234,21 @@ onBeforeUnmount(() => {
           >
             朗读
           </button>
+          <template v-if="message.id && !busy">
+            <button :aria-pressed="message.feedback === 'up'" @click="feedback(message, 'up')">
+              {{ message.feedback === 'up' ? '已赞' : '有用' }}
+            </button>
+            <button :aria-pressed="message.feedback === 'down'" @click="feedback(message, 'down')">
+              {{ message.feedback === 'down' ? '已标记' : '无用' }}
+            </button>
+            <button
+              :aria-pressed="message.feedback === 'report'"
+              @click="feedback(message, 'report')"
+            >
+              {{ message.feedback === 'report' ? '已举报' : '举报' }}
+            </button>
+            <button v-if="index === messages.length - 1" @click="send(message.id)">重新生成</button>
+          </template>
         </article>
       </div>
       <div v-if="courses.length" class="courses">
@@ -203,14 +267,14 @@ onBeforeUnmount(() => {
         查看课程并确认订单
       </button>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <form @submit.prevent="send">
+      <form @submit.prevent="send()">
         <textarea
           v-model="question"
           maxlength="4000"
           :disabled="busy"
           aria-label="你的问题"
           placeholder="输入问题…"
-          @keydown.ctrl.enter.prevent="send"
+          @keydown.ctrl.enter.prevent="send()"
         />
         <div class="actions">
           <label

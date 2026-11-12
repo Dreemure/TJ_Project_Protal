@@ -9,11 +9,22 @@ export interface AiSession {
   updatedAt: number
 }
 export interface AiMessage {
+  id?: string
   role: string
   content: string
+  references?: AiReference[]
+  feedback?: AiVote
 }
+export interface AiReference {
+  title: string
+  source: string
+  version: number
+  chunk: number
+  text: string
+}
+export type AiVote = 'up' | 'down' | 'report' | 'clear'
 export interface AiEvent {
-  eventType: 'data' | 'param' | 'error' | 'stop'
+  eventType: 'data' | 'param' | 'error' | 'stop' | 'message' | 'references'
   eventData: unknown
 }
 export interface AiCourse {
@@ -67,14 +78,15 @@ export async function streamChat(
   question: string,
   signal: AbortSignal,
   onEvent: (event: AiEvent) => void,
+  regenerateMessageId?: string,
 ): Promise<void> {
   const response = await aiFetch('/chat', {
     method: 'POST',
-    body: JSON.stringify({ sessionId, question }),
+    body: JSON.stringify({ sessionId, question, regenerateMessageId }),
     signal,
   })
   if (!response.headers.get('content-type')?.includes('text/event-stream')) {
-    const error = (await response.json()) as { msg?: string }
+    const error = (await response.json().catch(() => ({}))) as { msg?: string }
     throw new Error(error.msg ?? '无法开始对话')
   }
   if (!response.body) throw new Error('浏览器不支持流式响应')

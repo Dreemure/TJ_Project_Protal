@@ -6,6 +6,8 @@ pnpm test:unit -- --run # CI 里用的形式：不依赖 vitest 自动判断，�
 pnpm test:e2e           # Playwright 端到端冒烟
 ```
 
+当前 CI 暂停自动运行 E2E。端到端用例需要已经部署的 API、Nacos 和 AI 页面初始化链路，当前仓库没有可访问的联调环境。测试文件和本地命令仍然保留，部署环境可用后再恢复 `.github/workflows/ci.yaml` 中的 `e2e` job。
+
 ---
 
 ## 1. 单元测试（`src/__tests__/`）
