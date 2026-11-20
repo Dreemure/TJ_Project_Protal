@@ -41,7 +41,7 @@ import Header from '@/components/Header.vue'
  * ⚠️ 新增全屏页时记得加到这里；反之某个页面如果开始需要页脚
  * （例如加了推荐位），就应该把它从这里删掉，并改掉它自己的高度契约。
  */
-const IMMERSIVE_ROUTES = ['/learning', '/login']
+const IMMERSIVE_ROUTES = ['/learning', '/login', '/assistant']
 
 const route = useRoute()
 
@@ -54,7 +54,10 @@ const immersive = computed(() =>
 <template>
   <div id="layouts" class="flex min-h-screen flex-col">
     <Header />
-    <router-view class="flex-1" />
+    <router-view
+      :key="route.path === '/classDetails' ? route.fullPath : undefined"
+      class="flex-1"
+    />
     <Footer v-if="!immersive" />
   </div>
 </template>

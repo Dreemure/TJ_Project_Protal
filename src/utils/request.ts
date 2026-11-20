@@ -1,4 +1,6 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
+import { TOKEN_NAME } from '@/config/global'
+import { getUserStore } from '@/stores/user'
 import { getApiHost } from '../config/proxy'
 import { tryRefreshToken } from './refreshToken'
 import { applySignature, paramsSerializer } from './sign'
@@ -39,6 +41,10 @@ export { unwrapData } from '@/api/types'
 // 登录异常弹窗开关
 let isLogin = true
 
+interface SessionRequestConfig extends InternalAxiosRequestConfig {
+  sessionRetried?: boolean
+}
+
 // ========== 创建实例 ==========
 const instance: AxiosInstance = axios.create({
   baseURL: host,
@@ -63,7 +69,7 @@ const instance: AxiosInstance = axios.create({
 // ========== 请求拦截器 ==========
 instance.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
-    const TOKEN = sessionStorage.getItem('token')
+    const TOKEN = sessionStorage.getItem(TOKEN_NAME)
     config.headers.set('Content-Type', 'application/json')
     if (TOKEN) {
       config.headers.set('authorization', TOKEN)
@@ -77,35 +83,21 @@ instance.interceptors.request.use(
 
 // ========== 刷新 token 逻辑 ==========
 async function refreshToken(err: AxiosError): Promise<unknown> {
-  const success = await tryRefreshToken()
-
-  if (success) {
-    // 刷新成功，重发原请求
-    return instance(err.config as InternalAxiosRequestConfig)
+  const config = err.config as SessionRequestConfig | undefined
+  if (config && !config.sessionRetried && (await tryRefreshToken())) {
+    getUserStore().setToken(sessionStorage.getItem(TOKEN_NAME) ?? '')
+    config.sessionRetried = true
+    return instance(config)
   }
 
-  // 刷新失败 → 提示重新登录
-  const confirm = getConfirm()
-  confirm?.require({
-    message: '请先登录！',
-    header: '未登录或登录超时',
-    icon: 'pi pi-exclamation-circle',
-    acceptLabel: '重新登录',
-    rejectLabel: '取消',
-    accept: () => {
-      void goLogin()
-    },
-    reject: () => {},
-  })
-
+  if (isLogin) alertLoginMessage()
   return Promise.reject(err)
 }
 
 // ========== 登录超时弹窗 ==========
 function alertLoginMessage(): void {
   isLogin = false
-  sessionStorage.removeItem('userInfo')
-  sessionStorage.removeItem('token')
+  getUserStore().logout()
 
   const confirm = getConfirm()
   confirm?.require({
@@ -129,6 +121,7 @@ instance.interceptors.response.use(
 
     // 1. 业务成功，直接返回 data
     if (code === CODE.REQUEST_SUCCESS) {
+      if (response.config.url?.endsWith('/v2/accounts/login')) isLogin = true
       return response.data
     }
 

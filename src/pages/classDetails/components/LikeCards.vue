@@ -1,31 +1,47 @@
 <script setup lang="ts">
-/**
- * 猜你喜欢（迁移自 tj-protal/src/pages/classDetails/components/LikeCards.vue）
- *
- * 右侧栏的竖排课程卡片，卡片本身用公共组件 ClassCards（type="like"）。
- */
-import ClassCards from '@/components/ClassCards.vue'
-import type { LikeCardItem } from '@/pages/classDetails/types/courseDetail'
+import type { CourseVO } from '@/api/class'
+import CourseCover from '@/components/CourseCover.vue'
 
-withDefaults(
-  defineProps<{
-    /** 推荐课程（当前为静态数据，与老项目一致） */
-    data?: LikeCardItem[]
-  }>(),
-  { data: () => [] },
-)
+defineProps<{ data: CourseVO[] }>()
+
+function priceOf(course: CourseVO): string {
+  const price = Number(course.price) || 0
+  return price > 0 ? '¥' + (price / 100).toFixed(2) : '免费'
+}
 </script>
 
 <template>
-  <div class="rounded-8px bg-white p-30px max-md:p-15px">
-    <div class="mb-10px text-20px font-600">猜你喜欢</div>
+  <section class="rounded-12px bg-white p-18px md:p-22px">
+    <h2 class="mb-8px text-18px font-600">相关课程</h2>
 
-    <ClassCards
-      v-for="item in data"
-      :key="item.id"
-      class="mb-20px w-full!"
-      type="like"
-      :data="item"
-    />
-  </div>
+    <ul class="related-courses">
+      <li v-for="course in data" :key="course.id">
+        <router-link :to="{ path: '/classDetails', query: { id: String(course.id) } }">
+          <CourseCover :src="course.coverUrl" lazy class="h-52px w-78px shrink-0 rounded-6px" />
+          <span class="min-w-0">
+            <strong class="block break-words text-14px font-600">{{ course.name }}</strong>
+            <span class="mt-3px block text-12px text-danger">{{ priceOf(course) }}</span>
+          </span>
+        </router-link>
+      </li>
+    </ul>
+  </section>
 </template>
+
+<style scoped>
+.related-courses li + li {
+  border-block-start: 1px solid var(--color-background2);
+}
+
+.related-courses a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0;
+  color: var(--color-font1);
+}
+
+.related-courses a:hover {
+  color: var(--color-active);
+}
+</style>

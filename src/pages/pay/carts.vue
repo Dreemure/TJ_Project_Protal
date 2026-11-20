@@ -24,6 +24,7 @@ import { delCarts, getCarts } from '@/api/order'
 import { sameId, unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
 import cartEmptyImage from '@/assets/img_gouwuche.png'
+import CourseCover from '@/components/CourseCover.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import type { CartItem } from '@/pages/pay/types/cart'
 import { getConfirm, getToast } from '@/utils/primevue-feedback'
@@ -48,7 +49,7 @@ const cartsRequest = useRequest(() => getCarts(), {
   onSuccess: (list) => {
     // 列表变化后清掉已经不存在的勾选项，避免合计金额算到脏数据
     // （id 可能是字符串 / 数字，统一按字符串比对）
-    const ids = new Set((list ?? []).map((item) => String(item.id)))
+    const ids = new Set((list ?? []).filter((item) => !item.expired).map((item) => String(item.id)))
     checkedList.value = checkedList.value.filter((id) => ids.has(String(id)))
     syncCheckAll()
   },
@@ -70,7 +71,7 @@ const selectableItems = computed<CartItem[]>(() => carts.value.filter((item) => 
 
 /** 合计金额（分）：只统计勾选项 */
 const totalAmount = computed<number>(() =>
-  carts.value
+  selectableItems.value
     .filter((item) => checkedList.value.some((id) => sameId(id, item.id)))
     .reduce((sum, item) => sum + normalizeAmount(item.nowPrice), 0),
 )
@@ -92,12 +93,6 @@ const toYuan = (value: number | undefined): string => (normalizeAmount(value) / 
 const savedAmount = (item: CartItem): number =>
   Math.max(normalizeAmount(item.price) - normalizeAmount(item.nowPrice), 0)
 
-/** 封面图加载失败时的兜底 */
-const onCoverError = (event: Event): void => {
-  const target = event.target as HTMLImageElement | null
-  if (target) target.src = cartEmptyImage
-}
-
 /** 根据勾选情况同步「全选」状态 */
 const syncCheckAll = (): void => {
   checkAll.value =
@@ -114,11 +109,6 @@ const handleCheckAllChange = (checked: boolean): void => {
 /** 勾选变化后同步全选态 */
 const handleCheckedChange = (): void => {
   syncCheckAll()
-}
-
-/** 去课程详情 */
-const goDetails = (courseId: Id): void => {
-  router.push({ path: '/classDetails', query: { id: String(courseId) } })
 }
 
 /**
@@ -171,7 +161,10 @@ const delHandle = (item: CartItem | 'all'): void => {
 
 /** 去结算：把勾选课程的 courseId 拼到 query 上（契约见 docs/migration-conventions.md 第 8 节） */
 const goSettlement = (): void => {
-  if (checkedList.value.length === 0) {
+  const list = selectableItems.value.filter((item) =>
+    checkedList.value.some((id) => sameId(id, item.id)),
+  )
+  if (list.length === 0) {
     getToast()?.add({
       severity: 'error',
       summary: '提示',
@@ -181,7 +174,6 @@ const goSettlement = (): void => {
     return
   }
 
-  const list = carts.value.filter((item) => checkedList.value.some((id) => sameId(id, item.id)))
   const courseIds = list.map((item) => String(item.courseId)).join(',')
   router.push({ path: '/pay/settlement', query: { courseIds } })
 }
@@ -218,79 +210,45 @@ usePageSeo({
 
       <!-- 有数据 -->
       <template v-else-if="carts.length > 0">
-        <!-- 桌面：表头 + 行 -->
-        <div class="hidden md:block">
-          <div class="fx-sb border border-solid border-surface-2 px-30px py-17px font-500">
-            <div>课程名称</div>
-            <div class="flex">
-              <div class="w-300px text-center">单价(元)</div>
-              <div class="w-300px text-center">操作</div>
-            </div>
-          </div>
-
-          <CheckboxGroup v-model="checkedList" @update:model-value="handleCheckedChange">
-            <div
-              v-for="item in carts"
-              :key="item.id"
-              class="fx-sb border border-t-0 border-solid border-surface-2 px-30px py-16px text-14px"
-            >
-              <div class="flex min-w-0 flex-1 items-center">
-                <Checkbox :value="item.id" :disabled="item.expired" />
-                <img
-                  :src="item.coverUrl"
-                  alt=""
-                  class="mx-20px h-68px w-120px shrink-0 rounded-4px object-cover"
-                  @error="onCoverError"
-                />
-                <span
-                  class="cursor-pointer truncate leading-25px hover:text-main"
-                  @click="goDetails(item.courseId)"
-                >
-                  {{ item.courseName }}{{ item.expired ? '（已失效）' : '' }}
-                </span>
-              </div>
-
-              <div class="flex shrink-0 items-center">
-                <div class="w-300px text-center">
-                  <div class="leading-24px text-danger">￥ {{ toYuan(item.nowPrice) }}</div>
-                  <div v-if="savedAmount(item) > 0" class="leading-24px text-danger">
-                    比加入时便宜了 ￥ {{ toYuan(savedAmount(item)) }}
-                  </div>
-                </div>
-                <div class="w-300px text-center font-bt2" @click="delHandle(item)">删除</div>
-              </div>
-            </div>
-          </CheckboxGroup>
+        <div class="cart-grid cart-grid--header font-500">
+          <span>课程名称</span>
+          <span>单价（元）</span>
+          <span>操作</span>
         </div>
-
-        <!-- 移动端：卡片列表 -->
         <CheckboxGroup
           v-model="checkedList"
-          class="flex flex-col gap-12px md:hidden"
+          :pt="{ root: { style: { display: 'block' } } }"
           @update:model-value="handleCheckedChange"
         >
-          <div
-            v-for="item in carts"
-            :key="item.id"
-            class="flex gap-12px rounded-8px border border-solid border-surface-2 p-12px"
-          >
-            <Checkbox :value="item.id" :disabled="item.expired" class="mt-2px shrink-0" />
-            <img
-              :src="item.coverUrl"
-              alt=""
-              class="h-56px w-96px shrink-0 rounded-4px object-cover"
-              @error="onCoverError"
-            />
-            <div class="min-w-0 flex-1">
-              <div class="line-clamp-2 text-14px leading-20px" @click="goDetails(item.courseId)">
-                {{ item.courseName }}{{ item.expired ? '（已失效）' : '' }}
+          <div v-for="item in carts" :key="item.id" class="cart-grid cart-row text-14px">
+            <div class="cart-course">
+              <Checkbox :value="item.id" :disabled="item.expired" :aria-label="item.courseName" />
+              <CourseCover :src="item.coverUrl" lazy class="cart-cover shrink-0 rounded-6px" />
+              <div class="min-w-0">
+                <router-link
+                  :to="{ path: '/classDetails', query: { id: String(item.courseId) } }"
+                  class="break-words text-ink hover:text-main"
+                >
+                  {{ item.courseName }}
+                </router-link>
+                <span v-if="item.expired" class="block text-12px text-ink-3">已失效</span>
               </div>
-              <div class="mt-4px text-14px text-danger">￥ {{ toYuan(item.nowPrice) }}</div>
-              <div v-if="savedAmount(item) > 0" class="text-12px text-danger">
-                比加入时便宜了 ￥ {{ toYuan(savedAmount(item)) }}
-              </div>
-              <div class="mt-6px text-right text-13px font-bt2" @click="delHandle(item)">删除</div>
             </div>
+            <div class="cart-amount text-danger">
+              <div>
+                {{ item.nowPrice === 0 ? '免费' : '¥ ' + toYuan(item.nowPrice ?? item.price) }}
+              </div>
+              <div v-if="savedAmount(item) > 0 && !item.expired" class="mt-3px text-12px">
+                比加入时便宜 ¥ {{ toYuan(savedAmount(item)) }}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="cart-delete border-none bg-transparent px-8px py-6px text-14px text-ink-2 hover:text-danger"
+              @click="delHandle(item)"
+            >
+              删除
+            </button>
           </div>
         </CheckboxGroup>
       </template>
@@ -320,14 +278,20 @@ usePageSeo({
               v-model="checkAll"
               binary
               :indeterminate="isIndeterminate"
+              :disabled="selectableItems.length === 0"
               input-id="carts-check-all"
               @update:model-value="handleCheckAllChange"
             />
             <label for="carts-check-all" class="cursor-pointer">全选</label>
           </div>
-          <div class="bt bt-grey1 w-110px text-14px leading-35px" @click="delHandle('all')">
+          <button
+            type="button"
+            class="bt bt-grey1 w-110px border-none text-14px leading-35px disabled:opacity-65"
+            :disabled="checkedList.length === 0"
+            @click="delHandle('all')"
+          >
             删除
-          </div>
+          </button>
         </div>
 
         <div class="flex items-end justify-between text-14px md:justify-end">
@@ -340,15 +304,81 @@ usePageSeo({
               若购买享有优惠，相应金额将在订单结算页面减扣
             </p>
           </div>
-          <div
-            class="bt bt-red ml-16px h-50px w-140px shrink-0 rounded-50px text-14px leading-50px md:ml-32px"
+          <button
+            type="button"
+            class="bt bt-red ml-16px h-50px w-105px shrink-0 rounded-50px border-none text-14px leading-50px disabled:opacity-65 md:ml-32px md:w-140px"
+            :disabled="checkedList.length === 0"
             @click="goSettlement"
           >
             去下单
-          </div>
+          </button>
         </div>
       </div>
     </div>
     <!-- 我的购物车-结算 - end -->
   </div>
 </template>
+
+<style lang="scss" scoped>
+.cart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 9rem) 4rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+}
+
+.cart-grid--header {
+  border-radius: 0.55rem;
+  background: var(--color-background5);
+}
+
+.cart-row {
+  border-bottom: 1px solid var(--color-background2);
+}
+
+.cart-course {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cart-cover {
+  width: 6rem;
+  height: 3.75rem;
+}
+
+.cart-delete {
+  justify-self: start;
+}
+
+@media (max-width: 680px) {
+  .cart-grid--header {
+    display: none;
+  }
+
+  .cart-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem 0.7rem;
+    padding-inline: 0.1rem;
+  }
+
+  .cart-course {
+    grid-column: 1 / -1;
+  }
+
+  .cart-cover {
+    width: 4rem;
+    height: 2.6rem;
+  }
+
+  .cart-amount {
+    padding-inline-start: 2rem;
+  }
+
+  .cart-delete {
+    justify-self: end;
+  }
+}
+</style>

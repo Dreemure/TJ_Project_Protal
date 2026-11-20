@@ -132,12 +132,8 @@ export const getProxyConfig = (mode?: string): ProxyEnvConfig => {
  *
  * <h3>构建期覆盖（`VITE_API_HOST`）</h3>
  *
- * <p>上面那张表是按 `MODE` 索引的，生产地址写死在源码里。容器化部署
- * （见 `Dockerfile` 与 `TJ_Project_Api/docker/docker-compose.yaml`）需要把接口指向
- * compose 里的网关，而那个地址因环境而异 —— 给一个环境变量出口，比为部署改源码安全得多。</p>
- *
- * <p><b>未设置时行为与改动前完全一致</b>：`VITE_API_HOST` 未定义时直接落到原来那一行。
- * 所以本地开发、现有 CI、原有部署都不受影响。</p>
+ * 部署镜像时，`VITE_API_HOST` 应指向浏览器可访问的网关地址，例如本机转发地址
+ * 或服务器 API 域名。Vite 把它写入静态产物，未配置时使用当前模式的根地址。
  */
 export const getApiHost = (mode?: string): string => {
   const override = import.meta.env.VITE_API_HOST

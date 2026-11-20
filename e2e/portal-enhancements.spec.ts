@@ -329,6 +329,40 @@ test.describe('差分图轮播', () => {
 })
 
 test.describe('首页 / 课程列表：骨架屏与响应式', () => {
+  test('首页轮播按原图比例缩放，桌面分类详情可从侧栏展开', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/main')
+    const banner = page.locator('.home-hero__banner')
+    const category = page.locator('.home-hero__sidebar')
+
+    for (const [width, offset, size] of [
+      [1366, 'x', 'width'],
+      [960, 'x', 'width'],
+      [390, 'y', 'height'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(banner).toBeVisible()
+      await expect(banner.locator('img').first()).toHaveCSS('object-fit', 'contain')
+      const frame = (await banner.boundingBox())!
+      const sidebar = (await category.boundingBox())!
+      expect(frame.width / frame.height).toBeCloseTo(1792 / 764, 2)
+      expect(sidebar[offset] + sidebar[size]).toBeLessThan(frame[offset])
+    }
+
+    await page.setViewportSize({ width: 820, height: 800 })
+    await category.getByText('Java', { exact: true }).hover()
+    const details = category.locator('.category-details')
+    await expect(details.getByText('Java基础 :', { exact: true })).toBeVisible()
+    await expect(details).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    const panel = (await details.boundingBox())!
+    const sidebar = (await category.boundingBox())!
+    const frame = (await banner.boundingBox())!
+    expect(panel.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width - 1)
+    expect(panel.x + panel.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
+    await details.getByText('Java基础 :', { exact: true }).click()
+    await expect(page).toHaveURL(/\/classSearch\?type=categoryIdLv2&id=11/)
+  })
+
   test('数据到达前显示骨架屏（形状与真实卡片对齐）', async ({ page }) => {
     await mockApi(page, { delayMs: 1500 })
     await page.goto('/classList')

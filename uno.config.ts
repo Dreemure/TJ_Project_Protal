@@ -227,16 +227,6 @@ export default defineConfig({
     ['divider-b', 'border-b border-solid border-surface-2'],
   ],
 
-  preflights: [
-    {
-      // 全局最小兜底：移动端字体缩放与图片自适应
-      getCSS: () => `
-        html { -webkit-text-size-adjust: 100%; }
-        img { max-width: 100%; }
-      `,
-    },
-  ],
-
   // 不配 safelist：本项目所有 shortcut 都是模板里静态写死的类名，
   // UnoCSS 能静态扫描到。加了 safelist 反而会把无用样式塞进每个页面，
   // 并且会让 `src/__tests__/unoClasses.spec.ts` 的「类名有效性校验」失效

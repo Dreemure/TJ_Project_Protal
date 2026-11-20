@@ -22,6 +22,7 @@ import type { CourseVO } from '@/api/class'
 import { unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
 import defaultAvatar from '@/assets/icon_touxiang.png'
+import CourseCover from '@/components/CourseCover.vue'
 import Empty from '@/components/Empty.vue'
 import TableSwitchBar from '@/components/TableSwitchBar.vue'
 import type { TableSwitchItem } from '@/components/types'
@@ -51,7 +52,7 @@ const toInterestCourse = (raw: CourseVO): InterestCourse => ({
   name: raw.name,
   coverUrl: raw.coverUrl,
   icon: raw.icon,
-  teacher: raw.teacher,
+  teacher: raw.teacher && !/^\d+$/.test(raw.teacher) ? raw.teacher : undefined,
   sections: raw.sections ?? 0,
   sold: raw.sold ?? 0,
 })
@@ -131,7 +132,13 @@ const goDetails = (id?: Id): void => {
       class="flex items-center justify-between pt-30px max-md:(flex-col items-start gap-10px pt-16px)"
     >
       <TableSwitchBar :data="tabs" @change-table="checkHandle" />
-      <div class="shrink-0 ft-14 font-bt" @click="changeHandle">{{ t('main.editInterest') }}</div>
+      <button
+        type="button"
+        class="shrink-0 border-none bg-transparent ft-14 font-bt"
+        @click="changeHandle"
+      >
+        {{ t('main.editInterest') }}
+      </button>
     </div>
 
     <!-- 加载中：与真实结构一致的骨架（左大图 + 右列表），避免加载完两栏高度跳变 -->
@@ -163,26 +170,32 @@ const goDetails = (id?: Id): void => {
     <div v-else class="flex pt-30px pb-40px max-md:(flex-col gap-12px pt-20px pb-24px)">
       <!-- 讲师大图 -->
       <div
-        class="relative h-301px w-full overflow-hidden rounded-8px bg-cover bg-center bg-no-repeat max-md:h-200px md:(min-w-0 flex-1 rounded-r-0)"
-        :style="{ backgroundImage: `url(${current?.coverUrl})` }"
+        class="relative h-301px w-full overflow-hidden rounded-8px max-md:h-200px md:(min-w-0 flex-1 rounded-r-0)"
       >
+        <CourseCover class="h-full w-full" :src="current?.coverUrl" :alt="current?.name ?? ''" />
         <div
-          class="absolute bottom-0 left-0 flex w-full items-center justify-between rounded-b-8px bg-[rgba(0,0,0,0.45)] p-20px text-white max-md:p-12px"
+          class="absolute bottom-0 left-0 flex w-full items-center justify-between gap-12px rounded-b-8px bg-[rgba(0,0,0,0.45)] p-20px text-white max-md:p-12px"
         >
-          <div class="flex min-w-0 flex-1 items-center leading-30px">
-            <img
-              :src="current?.icon || defaultAvatar"
-              alt=""
-              class="mr-10px h-30px w-30px shrink-0 rounded-full object-cover"
-            />
-            <span class="shrink-0">{{ t('main.teacherLabel') }}</span>
-            <span class="truncate">{{ current?.teacher }}</span>
+          <div v-if="current" class="min-w-0 flex-1">
+            <h3 class="truncate text-16px font-600" :title="current.name">
+              {{ current.name }}
+            </h3>
+            <div v-if="current.teacher" class="mt-4px flex items-center gap-6px text-12px">
+              <img
+                :src="current.icon || defaultAvatar"
+                alt=""
+                class="size-20px shrink-0 rounded-full object-cover"
+              />
+              <span class="truncate">{{ t('main.teacherLabel') }}{{ current.teacher }}</span>
+            </div>
           </div>
-          <div class="shrink-0 pl-10px" @click="goDetails(current?.id)">
-            <span class="bt w-auto! px-20px! text-14px! leading-32px!">{{
-              t('main.enrollNow')
-            }}</span>
-          </div>
+          <button
+            type="button"
+            class="bt-red ml-auto w-auto! shrink-0 rounded-16px border-none px-20px! text-14px! leading-32px!"
+            @click="goDetails(current?.id)"
+          >
+            {{ t('main.enrollNow') }}
+          </button>
         </div>
       </div>
 

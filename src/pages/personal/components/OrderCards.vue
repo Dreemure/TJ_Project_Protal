@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import type { Id } from '@/api/types'
+import CourseCover from '@/components/CourseCover.vue'
 
 interface OrderCourseCard {
   /** 课程名 */
@@ -48,14 +49,14 @@ const goDetails = (): void => {
 
 <template>
   <div class="flex cursor-pointer items-center py-15px" @click="goDetails">
-    <img
+    <CourseCover
       :src="data.coverUrl"
-      alt=""
-      class="marg-rt-20 h-68px w-120px shrink-0 rounded-8px object-cover"
+      lazy
+      class="mr-12px h-52px w-84px shrink-0 rounded-8px md:mr-20px md:h-68px md:w-120px"
     />
-    <div class="ft-14 leading-32px">
-      <p class="ft-16 ft-wt-500">{{ courseName }}</p>
-      <p>{{ priceText }}</p>
+    <div class="min-w-0 ft-14 leading-24px">
+      <p class="break-words ft-16 ft-wt-500">{{ courseName }}</p>
+      <p class="text-danger">{{ priceText }}</p>
     </div>
   </div>
 </template>

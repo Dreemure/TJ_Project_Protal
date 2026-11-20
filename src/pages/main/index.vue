@@ -60,6 +60,7 @@ const { t } = useI18n()
 const imags = ref<string[]>([banner1, banner2, banner3])
 /** 弹窗里待保存的兴趣 id（雪花号是字符串，原样存 / 原样提交，不要数值化） */
 const interestCatch = ref<Id[]>([])
+const savingInterest = ref(false)
 /**
  * 兴趣设置弹窗。
  *
@@ -166,16 +167,13 @@ const interestRequest = useRequest(() => getInterests(), {
   // 同上：带 onSuccess 时必须包一层箭头函数，否则 data 会退化成 `{}`
   formatResult: (res) => unwrapData(res),
   manual: true,
-  onSuccess: (list) => {
-    const items = list ?? []
-    interestCatch.value = items.map((item) => item.id)
+  onSuccess: () => {
     // 只有请求真的回来了才参与「没选过兴趣就自动弹窗」的判断：
     // 老项目接口报错时只弹提示，不弹设置弹窗
     interestLoaded.value = true
     maybeOpenInterestDialog()
   },
   onError: () => {
-    interestCatch.value = []
     interestRequest.mutate(undefined)
     maybeOpenInterestDialog()
   },
@@ -197,6 +195,7 @@ const maybeOpenInterestDialog = (): void => {
   if (!userStore.isLogin() || interestDialog.value) return
   if (!interestLoaded.value || classCategorys.value.length === 0) return
   if (interest.value.length > 0) return
+  interestCatch.value = []
   showInterestDialog()
 }
 
@@ -206,27 +205,11 @@ const openInterestDialog = (): void => {
   showInterestDialog()
 }
 
-/** 弹窗里的选择结果（CheckInterest 每次点选都会抛上来） */
-const setInterestList = (ids: Id[]): void => {
-  interestCatch.value = ids
-}
-
-/**
- * 保存兴趣：动作请求，结果只用来弹提示 / 关弹窗 / 重拉兴趣，直接调接口。
- * 老项目本来就没有提交锁，这里也不引入（整组件一把锁会连带丢掉其它点击，属于行为变化）。
- */
+/** 保存当前选择，成功后刷新首页的兴趣课程。 */
 const saveInterest = async (): Promise<void> => {
   const ids = interestCatch.value
-  if (ids.length === 0) {
-    getToast()?.add({
-      severity: 'warn',
-      summary: t('common.tip'),
-      detail: t('main.interestRequired'),
-      life: 3000,
-    })
-    return
-  }
-
+  if (savingInterest.value || ids.length === 0) return
+  savingInterest.value = true
   try {
     // 接口只收一个「兴趣 id 数组」（后端是 query 参数 List<Long>），不是 { interests } 对象
     const res = await setInterests(ids)
@@ -243,6 +226,8 @@ const saveInterest = async (): Promise<void> => {
     loadInterests()
   } catch {
     // 拦截器已统一提示
+  } finally {
+    savingInterest.value = false
   }
 }
 
@@ -329,25 +314,32 @@ onBeforeUnmount(() => {
   <!-- pageRoot：GSAP 区块入场动效的观察范围 -->
   <div :ref="(el) => (pageRoot = el as Element | null)">
     <!-- 分类侧栏 + 轮播 -->
-    <div class="container flex py-20px max-md:(flex-col gap-12px py-12px)">
+    <div class="container home-hero py-20px max-md:py-12px">
       <div
-        class="relative z-9 h-388px w-236px shrink-0 overflow-hidden rounded-8px bg-white shadow-[0_2px_12px_-4px_rgba(25,35,43,0.12)] max-md:(h-auto w-full)"
+        class="home-hero__sidebar rounded-8px bg-white shadow-[0_2px_12px_-4px_rgba(25,35,43,0.12)]"
       >
-        <!-- 骨架：形状与真实分类列表一致（行高 78px、五行铺满 388px），加载完不跳动 -->
-        <SkeletonCategorySide v-if="categoryLoading" :rows="5" />
-        <div v-else-if="classCategorys.length === 0" class="h-388px w-full">
+        <SkeletonCategorySide v-if="categoryLoading" :rows="2" />
+        <div
+          v-else-if="classCategorys.length === 0"
+          class="flex min-h-100px items-center justify-center"
+        >
           <Empty :desc="t('common.emptyCategory')" />
         </div>
-        <ClassCategory v-else :data="classCategorys" />
+        <ClassCategory v-else :data="classCategorys" type="home" />
       </div>
 
       <!-- B 站风格差分图轮播：5s 沿用老项目的 autoplay 间隔 -->
-      <DiffSwiper :data="imags" :interval="5000" />
+      <DiffSwiper class="home-hero__banner" :data="imags" :interval="5000" image-fit="contain" />
     </div>
 
     <!-- 兴趣模块：登录且已选过兴趣才展示 -->
     <div v-if="interest.length > 0" class="container" data-reveal-item>
       <Interest :data="interest" @set-interest="openInterestDialog" />
+    </div>
+    <div v-else-if="interestLoaded && classCategorys.length" class="container pt-12px text-right">
+      <button type="button" class="border-none bg-transparent font-bt" @click="openInterestDialog">
+        {{ t('main.interestDialogTitle') }}
+      </button>
     </div>
 
     <!-- 新课推荐 -->
@@ -445,33 +437,33 @@ onBeforeUnmount(() => {
     <!-- 兴趣设置弹窗 -->
     <Dialog
       :visible="interestDialog"
+      :header="t('main.interestDialogTitle')"
       :closable="false"
+      :close-on-escape="!savingInterest"
       modal
-      :style="{ width: '80%' }"
+      :style="{ width: 'min(40rem, calc(100vw - 2rem))' }"
       @update:visible="setInterestDialogVisible"
     >
-      <template #header>
-        <div
-          class="flex w-full flex-col gap-10px border-b-2 border-solid border-surface-2 pb-20px md:(flex-row items-center justify-between)"
-        >
-          <div class="flex flex-col gap-4px md:(flex-row items-baseline gap-10px)">
-            <span class="text-20px font-600 text-ink md:text-28px">
-              {{ t('main.interestDialogTitle') }}
-            </span>
-            <span class="ft-cl-des">{{ t('main.interestDialogSubtitle') }}</span>
-          </div>
-          <div class="flex shrink-0 gap-15px md:w-250px">
-            <span class="bt-grey" @click="hideInterestDialog">{{ t('main.chooseLater') }}</span>
-            <span class="bt" @click="saveInterest">{{ t('common.save') }}</span>
-          </div>
-        </div>
-      </template>
+      <CheckInterest v-model="interestCatch" :data="classCategorys" :disabled="savingInterest" />
 
-      <CheckInterest
-        :data="classCategorys"
-        :init-value="interestCatch"
-        @set-interest-list="setInterestList"
-      />
+      <template #footer>
+        <button
+          type="button"
+          class="bt-grey w-auto! rounded-6px border-none px-4!"
+          :disabled="savingInterest"
+          @click="hideInterestDialog"
+        >
+          {{ t('main.chooseLater') }}
+        </button>
+        <button
+          type="button"
+          class="bt-red w-auto! rounded-6px border-none px-6! disabled:(cursor-not-allowed opacity-60)"
+          :disabled="savingInterest || !interestCatch.length"
+          @click="saveInterest"
+        >
+          {{ t('common.save') }}
+        </button>
+      </template>
     </Dialog>
   </div>
 </template>

@@ -44,6 +44,15 @@ export interface CourseEvaluationVO {
   createTime?: string
 }
 
+export interface CourseEvaluationReplyVO {
+  id: Id
+  parentId?: Id
+  userName: string
+  replyToName?: string
+  content: string
+  createTime?: string
+}
+
 /** 评价汇总，对应后端 `CourseEvaluationSummaryVO` */
 export interface CourseEvaluationSummaryVO {
   courseId: Id
@@ -106,4 +115,24 @@ export const getMyEvaluation = (courseId: Id): Promise<ApiResponse<CourseEvaluat
     url: `${COURSE_API_PREFIX}/v2/evaluations/mine`,
     method: 'get',
     params: { courseId },
+  })
+
+export const getEvaluationReplies = (
+  evaluationId: Id,
+  pageNo: number,
+): Promise<ApiResponse<PageDTO<CourseEvaluationReplyVO>>> =>
+  request({
+    url: `${COURSE_API_PREFIX}/v2/evaluations/${evaluationId}/replies`,
+    method: 'get',
+    params: { pageNo, pageSize: 10 },
+  })
+
+export const saveEvaluationReply = (
+  evaluationId: Id,
+  data: { content: string; parentId?: Id },
+): Promise<ApiResponse<null>> =>
+  request({
+    url: `${COURSE_API_PREFIX}/v2/evaluations/${evaluationId}/replies`,
+    method: 'post',
+    data,
   })

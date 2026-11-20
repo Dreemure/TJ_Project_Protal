@@ -42,6 +42,18 @@ pnpm dev            # 开发服务器，默认 http://localhost:5173
 > loading + 空状态 + 安全默认值的降级处理，界面不会白屏，但不会有数据。
 > 接口地址按 `import.meta.env.MODE` 从 `src/config/proxy.ts` 取（`local` 段指向网关 `http://localhost:10010`）。
 
+### 本地学习环境登录
+
+打开 [学生端登录页](http://localhost:8081/login)，选择「账号登录」，输入下表中的手机号和密码。
+
+| 项目   | 默认值        |
+| ------ | ------------- |
+| 用户名 | `jack`        |
+| 手机号 | `13500010003` |
+| 密码   | `123456`      |
+
+通过 `deploy.ps1 -DemoAccounts` 或 `kubectl apply -k k8s/local-apps` 启用本机演示配置后，用户服务会在没有学员账号时创建这个账号。新账号也能用用户名 `jack` 登录，已有账号的用户名以数据库为准。
+
 ---
 
 ## 常用命令

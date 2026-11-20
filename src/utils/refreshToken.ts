@@ -1,67 +1,59 @@
-// oxlint-disable no-unused-vars
+import axios from 'axios'
+
 import { AUTH_API_PREFIX } from '@/api/prefix'
-import axios, { type AxiosResponse } from 'axios'
+import { TOKEN_NAME } from '@/config/global'
 import { getApiHost } from '../config/proxy'
 
-// ========== 环境 / host ==========
-// 与 request.ts 同理：不能用 `proxy[env].host` 直接索引 ——
-// 生产构建下 `MODE === 'production'`，键名对不上就会在模块求值阶段抛异常、整个应用白屏。
-// getApiHost() 已把 mock 模式与未知 MODE 的回退都收口在里面。
 const host = getApiHost()
 
-// ========== 工具：延时 ==========
-const sleep = (delay: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, delay))
-
-// ========== 刷新 token 状态 ==========
-/** 是否有正在进行的刷新请求 */
-let isRefresh = false
-/** 最近一次刷新结果，用于并发请求共享 */
-let success = false
-
-// 后端刷新接口返回结构
 interface RefreshTokenResponse {
   code: number
-  msg?: string
-  data: string // 新的 token
+  data: string
 }
 
-/**
- * 尝试刷新 token
- * - 若已有刷新请求在进行中，则等待其完成并返回同一个结果（避免并发重复刷新）
- * - 否则发起刷新请求，成功写入 sessionStorage 并返回 true
- * @returns 刷新是否成功
- */
-export async function tryRefreshToken(): Promise<boolean> {
-  // 已有刷新在进行，等待它完成，共享结果
-  if (isRefresh) {
-    while (isRefresh) {
-      await sleep(10)
-    }
-    return success
-  }
+let refreshPromise: Promise<boolean> | null = null
+let sessionGeneration = 0
 
-  isRefresh = true
+/** 同标签页共享请求，跨标签页串行消费同一个刷新 Cookie。 */
+export function tryRefreshToken(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise
+
+  const generation = sessionGeneration
+  const refresh = () => performRefresh(generation)
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  const pending = (locks ? locks.request('portal-session-refresh', refresh) : refresh()).finally(
+    () => {
+      if (refreshPromise === pending) refreshPromise = null
+    },
+  )
+  refreshPromise = pending
+  return pending
+}
+
+/** 忽略退出前发出的刷新请求，即使响应在退出后才到达。 */
+export function invalidateTokenRefresh(): void {
+  sessionGeneration++
+  refreshPromise = null
+}
+
+async function performRefresh(generation: number): Promise<boolean> {
+  if (generation !== sessionGeneration) return false
 
   try {
-    const resp: AxiosResponse<RefreshTokenResponse> = await axios.get(
-      `${host}/${AUTH_API_PREFIX}/accounts/refresh`,
-      { withCredentials: true },
+    const { data } = await axios.post<RefreshTokenResponse>(
+      `${host}${AUTH_API_PREFIX}/v2/accounts/refresh`,
+      undefined,
+      { withCredentials: true, timeout: 5000 },
     )
-
-    if (resp.status === 200 && resp.data.code === 200) {
-      sessionStorage.setItem('token', resp.data.data)
-      success = true
-    } else {
-      sessionStorage.removeItem('token')
-      success = false
+    if (generation !== sessionGeneration) return false
+    if (data?.code === 200 && data.data) {
+      sessionStorage.setItem(TOKEN_NAME, data.data)
+      return true
     }
-  } catch (err) {
-    // 网络异常 / 请求失败，也视为刷新失败
-    sessionStorage.removeItem('token')
-    success = false
-  } finally {
-    isRefresh = false
+  } catch {
+    // 调用方根据返回值决定如何恢复会话。
   }
 
-  return success
+  if (generation === sessionGeneration) sessionStorage.removeItem(TOKEN_NAME)
+  return false
 }

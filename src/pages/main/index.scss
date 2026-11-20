@@ -1,0 +1,26 @@
+.home-hero {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.home-hero__sidebar {
+  position: relative;
+  z-index: 9;
+  min-width: 0;
+}
+
+.home-hero__banner {
+  height: auto;
+  aspect-ratio: 1792 / 764;
+}
+
+@media (min-width: 768px) {
+  .home-hero {
+    --home-sidebar-width: 236px;
+    container-type: inline-size;
+    grid-template-columns: var(--home-sidebar-width) minmax(0, 1fr);
+    gap: 16px;
+  }
+}

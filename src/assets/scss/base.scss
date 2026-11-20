@@ -69,6 +69,10 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 html,
 body {
   font-family:
@@ -119,9 +123,14 @@ a {
 
 button {
   font-family: inherit;
+
+  &:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 img {
+  max-width: 100%;
   border: none;
   vertical-align: middle;
 }

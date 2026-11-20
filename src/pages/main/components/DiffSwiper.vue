@@ -71,11 +71,14 @@ const props = withDefaults(
     interval?: number
     /** 无障碍名称（整块横幅的说明） */
     label?: string
+    /** 图片在视口内的填充方式 */
+    imageFit?: 'cover' | 'contain'
   }>(),
   {
     data: () => [],
     interval: 5000,
     label: '',
+    imageFit: 'cover',
   },
 )
 
@@ -627,7 +630,8 @@ watch(
         :src="img"
         alt=""
         draggable="false"
-        class="h-full w-full select-none object-cover"
+        class="h-full w-full select-none"
+        :class="imageFit === 'contain' ? 'object-contain' : 'object-cover'"
         :loading="index === 0 ? 'eager' : 'lazy'"
       />
 
@@ -638,9 +642,6 @@ watch(
       -->
       <div :ref="bindRef(setEdge, index)" class="slide-edge" aria-hidden="true" />
     </div>
-
-    <!-- 没有图片时保留占位高度，避免首屏布局塌陷 -->
-    <div v-if="count === 0" class="h-388px w-full max-md:h-180px" />
 
     <!-- 底部渐变遮罩：让白色指示条在浅色图上也有对比度 -->
     <div
@@ -845,17 +846,6 @@ watch(
   );
 }
 
-/**
- * 高度（388px 桌面 / 180px 移动端）刻意写在模板的 UnoCSS 类里（`h-388px max-md:h-180px`），
- * **不要**挪到这个 style 块：
- *
- *   · 388px 是与老项目一致的视觉基线：首页"分类侧栏 + 轮播"两栏等高，侧栏
- *     （ClassCategory / SkeletonCategorySide）也是 388px —— 改这里必须同时改侧栏；
- *   · 而 scoped 样式会编译成 `.banner[data-v-xxx]`（两个选择器的权重），
- *     它一旦声明 height，就会**压过** `max-md:h-180px` 这种单类名工具类，
- *     移动端会静默地保持桌面高度（图被拉成 388px 高，首屏一大块全是横幅）。
- *     工具类之间权重相同、按断点生效，才是"三档断点"该有的写法。
- */
 .banner:focus-visible {
   outline: 2px solid var(--color-main);
   outline-offset: 2px;

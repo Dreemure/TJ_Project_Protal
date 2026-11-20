@@ -4,8 +4,7 @@
  * 直接调用插件的 `configResolved` / `generateBundle` 钩子，断言
  * `/robots.txt` 与 `/sitemap.xml` 的实际内容，包括「未配置域名」时的降级行为。
  *
- * 之所以单独测钩子而不跑整包构建：整包构建目前被一个与本功能无关的既有问题挡住
- * —— `src/pages/layouts/index.vue` 引用了尚不存在的 `@/components/{Header,Footer}.vue`。
+ * 直接调用钩子可以隔离验证文件生成规则，生产构建另由 CI 检查。
  */
 import type { ResolvedConfig } from 'vite'
 import { describe, expect, it } from 'vite-plus/test'

@@ -8,16 +8,18 @@
  * 老项目里那套「按角色过滤路由」的逻辑整体是注释掉的（学成项目允许匿名浏览），
  * 因此这里也不做登录拦截——各业务外壳（`src/pages/pay.vue` 等）自己按需校验。
  */
+import { userLogout } from '@/api/user'
 import router from '@/router'
 import { useUserStore } from '@/stores/user'
 import { progress } from '@/utils/progress'
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   progress.start()
 
   // 守卫执行时 pinia 已由 main.ts 安装，可以安全取 store
   const userStore = useUserStore()
   if (to.path === '/login' && userStore.isLogin()) {
+    await userLogout().catch(() => undefined)
     userStore.logout()
   }
 

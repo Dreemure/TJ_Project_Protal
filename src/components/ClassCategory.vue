@@ -1,134 +1,196 @@
 <script setup lang="ts">
-/**
- * 课程分类（迁移自 tj-protal/src/components/ClassCategory.vue）
- *
- * 两种形态：
- *   - 默认（首页侧栏）：左侧一级分类列表 + 悬浮出右侧二/三级面板
- *   - type="float"（头部下拉）：一级列表带阴影与箭头，面板同样悬浮
- */
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
 
 import type { Id } from '@/api/types'
 
 import type { CategoryNode } from './types'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    /** 分类树 */
     data?: CategoryNode[]
-    /** `float` 表示头部下拉形态 */
-    type?: string
+    type?: 'float' | 'home'
   }>(),
-  {
-    data: () => [],
-    type: '',
-  },
+  { data: () => [] },
 )
 
-const router = useRouter()
-
-const isFloat = computed(() => props.type === 'float')
-/** 是否展示右侧二/三级面板 */
-const isDetails = ref(false)
-/** 当前悬浮的一级分类下的子分类 */
-const detailList = ref<CategoryNode[]>([])
-
-/** 鼠标滑过：切换面板数据并展开 */
-const mouseoverHandle = (children?: CategoryNode[]): void => {
-  if (children) {
-    detailList.value = children
+const activeCategory = ref<CategoryNode>()
+const detailList = computed(() => activeCategory.value?.children ?? [])
+const closeDetails = (): void => {
+  activeCategory.value = undefined
+}
+const closeOnBlur = (event: FocusEvent): void => {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+    closeDetails()
   }
-  isDetails.value = true
 }
 
-/** 鼠标移出：收起面板 */
-const mouseoutHandle = (): void => {
-  isDetails.value = false
-}
-
-/** 跳转到课程搜索页，沿用老项目的 query 契约 */
-const goSearch = (type: string, id?: Id): void => {
-  if (id === undefined) return
-  router.push({ path: '/classSearch', query: { type, id: String(id) } })
-}
+const searchTarget = (type: string, id: Id) => ({
+  path: '/classSearch',
+  query: { type, id: String(id) },
+})
 </script>
 
 <template>
-  <div class="relative text-14px">
-    <div @mouseleave="mouseoutHandle">
-      <!-- 一级分类列表 -->
+  <div
+    class="relative text-14px"
+    :class="{ 'category--home': type === 'home', 'category--float': type === 'float' }"
+    @mouseleave="closeDetails"
+    @focusout="closeOnBlur"
+    @keydown.esc="closeDetails"
+  >
+    <div class="category-list">
       <div
-        class="overflow-hidden max-md:(w-full! min-h-0! overflow-visible)"
-        :class="
-          isFloat
-            ? 'w-236px min-h-388px overflow-visible rounded-8px shadow-[0_4px_6px_2px_rgba(108,112,118,0.17)] bg-white'
-            : 'h-388px'
-        "
+        v-for="item in data"
+        :key="item.id"
+        class="category-row"
+        :class="{ 'category-row--active': activeCategory?.id === item.id }"
+        @pointerenter="$event.pointerType === 'mouse' && (activeCategory = item)"
       >
-        <div
-          v-for="(item, index) in data"
-          :key="item.id"
-          class="h-78px p-15px border-b border-solid border-[#EEEEEE] cursor-pointer transition-colors hover:bg-surface-2 max-md:(h-auto py-10px)"
-          :class="{
-            'rounded-t-8px': index === 0,
-            'rounded-b-8px': index === 4,
-          }"
-          @mouseover="mouseoverHandle(item.children)"
-        >
-          <div class="fx-sb">
-            <div class="font-bt2" @click="goSearch('categoryIdLv1', item.id)">
-              {{ item.name }}
-            </div>
-            <img src="@/assets/icon_more.png" alt="" class="w-20px h-20px" />
-          </div>
-          <!-- 二级分类前两个 -->
-          <div v-if="item.children?.length" class="pt-8px text-12px ft-cl-des">
-            <span
-              class="font-bt2 ft-cl-des"
-              @click="goSearch('categoryIdLv2', item.children[0]?.id)"
-            >
-              {{ item.children[0]?.name }}
-            </span>
-            <span v-if="item.children.length > 1"> / </span>
-            <span
-              v-if="item.children.length > 1"
-              class="font-bt2 ft-cl-des"
-              @click="goSearch('categoryIdLv2', item.children[1]?.id)"
-            >
-              {{ item.children[1]?.name }}
-            </span>
-          </div>
+        <div class="flex items-center justify-between gap-2">
+          <RouterLink class="category-link" :to="searchTarget('categoryIdLv1', item.id)">
+            {{ item.name }}
+          </RouterLink>
+          <button
+            v-if="item.children?.length"
+            type="button"
+            class="category-expand"
+            :aria-label="item.name + ' 分类'"
+            :aria-expanded="activeCategory?.id === item.id"
+            @click="activeCategory = activeCategory?.id === item.id ? undefined : item"
+          >
+            <img src="@/assets/icon_more.png" alt="" class="size-20px" />
+          </button>
+        </div>
+        <div v-if="item.children?.length" class="category-summary">
+          <template v-for="(child, index) in item.children.slice(0, 2)" :key="child.id">
+            <span v-if="index > 0"> / </span>
+            <RouterLink class="category-link" :to="searchTarget('categoryIdLv2', child.id)">
+              {{ child.name }}
+            </RouterLink>
+          </template>
         </div>
       </div>
+    </div>
 
-      <!-- 二/三级分类详情面板 -->
-      <div
-        v-show="isDetails"
-        class="absolute top-0 left-236px w-537px h-388px overflow-hidden rounded-8px bg-white p-20px pr-30px shadow-[0_4px_6px_2px_rgba(108,112,118,0.17)] max-md:(static! mt-10px w-full! h-auto! p-12px)"
-        @mouseover="mouseoverHandle()"
-      >
-        <div class="h-360px max-md:h-auto">
-          <div v-for="item in detailList" :key="item.id" class="flex pb-10px font-600">
-            <span
-              class="font-bt2 inline-block w-120px shrink-0"
-              @click="goSearch('categoryIdLv2', item.id)"
-            >
-              {{ item.name }} :
-            </span>
-            <div class="flex-1">
-              <span
-                v-for="child in item.children"
-                :key="child.id"
-                class="font-bt2 mr-0 mb-10px inline-block cursor-pointer border-r border-solid border-ink-5 px-10px leading-16px last:border-r-0 font-400"
-                @click="goSearch('categoryIdLv3', child.id)"
-              >
-                {{ child.name }}
-              </span>
-            </div>
-          </div>
+    <div v-show="detailList.length" class="category-details">
+      <div v-for="item in detailList" :key="item.id" class="category-group">
+        <RouterLink class="category-link font-600" :to="searchTarget('categoryIdLv2', item.id)">
+          {{ item.name }} :
+        </RouterLink>
+        <div class="flex min-w-0 flex-wrap gap-2">
+          <RouterLink
+            v-for="child in item.children"
+            :key="child.id"
+            class="category-link category-leaf"
+            :to="searchTarget('categoryIdLv3', child.id)"
+          >
+            {{ child.name }}
+          </RouterLink>
         </div>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped lang="scss">
+.category-list,
+.category-details {
+  background-color: var(--color-white);
+  border-radius: 8px;
+}
+
+.category-list {
+  overflow: hidden;
+}
+
+.category--float .category-list,
+.category-details {
+  box-shadow: 0 8px 24px rgb(25 35 43 / 14%);
+}
+
+.category-row {
+  padding: 14px 16px;
+}
+
+.category-row--active {
+  background-color: var(--color-background5);
+}
+
+.category-expand {
+  display: grid;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.category-link {
+  color: inherit;
+}
+
+.category-link:hover,
+.category-link:focus-visible {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.category-summary {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-font3);
+}
+
+.category-details {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: min(34rem, 65vw);
+  max-height: 24rem;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+.category-group {
+  display: grid;
+  grid-template-columns: minmax(75px, 7.5rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 6px;
+}
+
+.category-group > .category-link {
+  color: var(--color-font3);
+}
+
+.category-leaf {
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.category-leaf:hover,
+.category-leaf:focus-visible {
+  background-color: var(--color-background5);
+}
+
+.category--float .category-list {
+  width: 236px;
+}
+
+@media (min-width: 768px) {
+  .category--home .category-details {
+    width: min(34rem, calc(100cqw - var(--home-sidebar-width)));
+  }
+}
+
+@media (max-width: 767px) {
+  .category-details {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px 16px;
+  }
+}
+</style>

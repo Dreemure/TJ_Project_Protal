@@ -349,17 +349,38 @@ const updateUserInfoHandle = async (): Promise<void> => {
 
       <!-- 安全设置 -->
       <div v-else class="pd-tp-30 ft-14">
-        <div class="fx-sb divider-b leading-69px max-md:(flex-wrap gap-y-8px leading-40px)">
+        <div class="security-setting-row">
           <div><span class="marg-rt-10">登录密码</span> 当前密码强度：</div>
-          <span class="font-bt" @click="notImplemented">修改</span>
+          <button
+            type="button"
+            class="security-setting-action font-bt"
+            aria-label="修改登录密码"
+            @click="notImplemented"
+          >
+            修改
+          </button>
         </div>
-        <div class="fx-sb divider-b leading-69px max-md:(flex-wrap gap-y-8px leading-40px)">
+        <div class="security-setting-row">
           <div><span class="marg-rt-10">绑定手机</span> 已绑定手机：{{ phoneText }}</div>
-          <span class="font-bt" @click="openPhoneEdit">修改</span>
+          <button
+            type="button"
+            class="security-setting-action font-bt"
+            aria-label="修改绑定手机"
+            @click="openPhoneEdit"
+          >
+            修改
+          </button>
         </div>
-        <div class="fx-sb divider-b leading-69px max-md:(flex-wrap gap-y-8px leading-40px)">
+        <div class="security-setting-row">
           <div><span class="marg-rt-10">绑定邮箱</span> 已绑定邮箱：{{ emailText }}</div>
-          <span class="font-bt" @click="notImplemented">去解绑</span>
+          <button
+            type="button"
+            class="security-setting-action font-bt"
+            aria-label="解绑邮箱"
+            @click="notImplemented"
+          >
+            去解绑
+          </button>
         </div>
       </div>
     </div>
@@ -398,3 +419,34 @@ const updateUserInfoHandle = async (): Promise<void> => {
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.security-setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 60px;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+
+.security-setting-row + .security-setting-row {
+  border-top: 1px solid var(--color-background2);
+}
+
+.security-setting-action {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: inherit;
+}
+
+.security-setting-action:focus-visible {
+  outline: 2px solid var(--color-main);
+  outline-offset: 2px;
+}
+</style>

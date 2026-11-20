@@ -38,9 +38,9 @@ const userStore = useUserStore()
 // 类型安全的 useI18n（key 写错在编译期就会报错），统一从 @/locales 导入
 const { t } = useI18n()
 
-/** 登录表单：沿用老项目的默认账号，方便本地联调 */
+/** 登录表单默认填入 README 中记录的学习环境演示学员。 */
 const fromData = reactive({
-  username: '18810966208',
+  username: '13500010003',
   password: '123456',
   /** 7天免登录：后端按它决定 refresh token 的 Cookie 是 7 天还是会话级 */
   rememberMe: true,

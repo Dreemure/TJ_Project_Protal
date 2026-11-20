@@ -31,6 +31,17 @@ const page = ref(0)
 /** 是否显示翻页按钮：只有一组时不显示 */
 const showNavigator = computed(() => props.baseClassTeacher.length > 1)
 
+function courseText(text: string | undefined, ...placeholders: string[]): string {
+  const value = text?.trim() ?? ''
+  return placeholders.includes(value) ? '' : value
+}
+
+const introduction = computed(() =>
+  courseText(props.baseDetailsData.introduce, '课程介绍', '课程简介'),
+)
+const audience = computed(() => courseText(props.baseDetailsData.usePeople, '适用人群', '适学人群'))
+const detail = computed(() => courseText(props.baseDetailsData.detail, '课程详情'))
+
 const prev = (): void => {
   if (page.value > 0) page.value -= 1
 }
@@ -41,6 +52,10 @@ const next = (): void => {
 
 /** 讲师头像兜底：老项目写的是 /img-tx/default-user-icon.jpg，那个路径两个项目里都不存在 */
 const avatarOf = (icon?: string): string => icon || defaultAvatar
+const onAvatarError = (event: Event): void => {
+  const image = event.currentTarget as HTMLImageElement
+  image.src = defaultAvatar
+}
 
 /**
  * Carousel 的 #item 插槽参数在 PrimeVue 的类型里是 any，这里统一收窄成「一组讲师」，
@@ -51,74 +66,84 @@ const asTeachers = (value: unknown): TeacherSlide =>
 </script>
 
 <template>
-  <div class="mt-40px text-14px font-400 leading-30px">
-    <div class="my-10px text-20px font-600">课程简介</div>
-    <div class="mb-20px whitespace-pre-line">{{ baseDetailsData.introduce }}</div>
+  <div class="mt-18px space-y-22px text-14px leading-26px">
+    <section>
+      <h2 class="mb-6px text-18px font-600">课程简介</h2>
+      <p v-if="introduction" class="whitespace-pre-line">{{ introduction }}</p>
+      <p v-else class="text-ink-3">暂无课程简介，可切换到课程目录查看章节。</p>
+    </section>
 
-    <div class="my-10px text-20px font-600">适学人群</div>
-    <div class="mb-20px whitespace-pre-line">{{ baseDetailsData.usePeople }}</div>
+    <section v-if="audience">
+      <h2 class="mb-6px text-18px font-600">适学人群</h2>
+      <p class="whitespace-pre-line">{{ audience }}</p>
+    </section>
 
-    <div class="relative">
-      <div class="my-10px text-20px font-600">授课老师</div>
+    <section v-if="baseClassTeacher.length > 0">
+      <div class="relative">
+        <h2 class="mb-8px text-18px font-600">授课老师</h2>
 
-      <!-- 翻页按钮：老项目放在标题右侧，仅多个分组时出现 -->
-      <div v-if="showNavigator" class="absolute right-0 top-6px flex items-center gap-17px">
-        <button
-          type="button"
-          class="h-21px w-21px cursor-pointer rounded-full border-none bg-white text-main shadow-[0px_0px_10px_rgba(211,211,211,1)] disabled:text-surface-6"
-          :disabled="page === 0"
-          aria-label="上一组老师"
-          @click="prev"
-        >
-          <i class="pi pi-angle-left text-12px" />
-        </button>
-        <button
-          type="button"
-          class="h-21px w-21px cursor-pointer rounded-full border-none bg-white text-main shadow-[0px_0px_10px_rgba(211,211,211,1)] disabled:text-surface-6"
-          :disabled="page === baseClassTeacher.length - 1"
-          aria-label="下一组老师"
-          @click="next"
-        >
-          <i class="pi pi-angle-right text-12px" />
-        </button>
+        <!-- 翻页按钮：老项目放在标题右侧，仅多个分组时出现 -->
+        <div v-if="showNavigator" class="absolute right-0 top-6px flex items-center gap-17px">
+          <button
+            type="button"
+            class="h-21px w-21px cursor-pointer rounded-full border-none bg-white text-main shadow-[0px_0px_10px_rgba(211,211,211,1)] disabled:text-surface-6"
+            :disabled="page === 0"
+            aria-label="上一组老师"
+            @click="prev"
+          >
+            <i class="pi pi-angle-left text-12px" />
+          </button>
+          <button
+            type="button"
+            class="h-21px w-21px cursor-pointer rounded-full border-none bg-white text-main shadow-[0px_0px_10px_rgba(211,211,211,1)] disabled:text-surface-6"
+            :disabled="page === baseClassTeacher.length - 1"
+            aria-label="下一组老师"
+            @click="next"
+          >
+            <i class="pi pi-angle-right text-12px" />
+          </button>
+        </div>
       </div>
-    </div>
 
-    <div v-if="baseClassTeacher.length > 0" class="my-20px">
-      <Carousel
-        v-model:page="page"
-        :value="baseClassTeacher"
-        :num-visible="1"
-        :num-scroll="1"
-        :show-indicators="false"
-        :show-navigators="false"
-      >
-        <template #item="{ data }">
-          <div class="flex gap-20px max-md:flex-col">
-            <div
-              v-for="(it, ind) in asTeachers(data)"
-              :key="ind"
-              class="h-255px w-1/2 overflow-hidden rounded-8px bg-surface-5 px-30px py-20px max-md:(h-auto w-full px-15px)"
-            >
-              <div class="mb-10px flex">
-                <img
-                  :src="avatarOf(it.icon)"
-                  alt=""
-                  class="mr-15px h-64px w-64px rounded-full object-cover"
-                />
-                <div>
-                  <div class="font-600">{{ it.name }}</div>
-                  <div>{{ it.job }}</div>
+      <div class="mt-8px">
+        <Carousel
+          v-model:page="page"
+          :value="baseClassTeacher"
+          :num-visible="1"
+          :num-scroll="1"
+          :show-indicators="false"
+          :show-navigators="false"
+        >
+          <template #item="{ data }">
+            <div class="flex gap-20px max-md:flex-col">
+              <div
+                v-for="it in asTeachers(data)"
+                :key="it.id"
+                class="min-w-0 flex-1 rounded-8px bg-surface-5 p-16px"
+              >
+                <div class="flex items-center">
+                  <img
+                    :src="avatarOf(it.icon)"
+                    alt=""
+                    class="mr-12px h-52px w-52px rounded-full object-cover"
+                    @error.once="onAvatarError"
+                  />
+                  <div>
+                    <div class="font-600">{{ it.name || '讲师' }}</div>
+                    <div v-if="it.job" class="text-ink-3">{{ it.job }}</div>
+                  </div>
                 </div>
+                <p v-if="it.introduce" class="mt-8px whitespace-pre-line">{{ it.introduce }}</p>
               </div>
-              <div class="text-14px">{{ it.introduce }}</div>
             </div>
-          </div>
-        </template>
-      </Carousel>
-    </div>
+          </template>
+        </Carousel>
+      </div>
+    </section>
 
-    <div class="my-10px text-20px font-600">课程详情</div>
-    <div class="whitespace-pre-line">{{ baseDetailsData.detail }}</div>
+    <section v-if="detail">
+      <h2 class="mb-6px text-18px font-600">课程详情</h2>
+      <p class="whitespace-pre-line">{{ detail }}</p>
+    </section>
   </div>
 </template>

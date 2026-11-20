@@ -33,6 +33,11 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: '运行 Portal Playwright 测试'
+        type: boolean
+        default: false
 
 # 显式最小权限：CI 只读代码，不需要写 issue / 包 / 部署
 permissions:
@@ -151,10 +156,8 @@ jobs:
 
   e2e:
     name: 端到端测试（Playwright）
-    # 当前仓库没有可供 CI 访问的 API、Nacos 或 AI 服务。
-    # assistant.spec.ts 需要页面完成真实应用初始化，服务未部署时会一直等不到输入框。
-    # 保留测试和本地命令，待部署环境准备好后再恢复为强制检查。
-    if: ${{ false }}
+    # 日常 CI 跑基础检查，手动运行时可按需开启端到端测试。
+    if: github.event_name == 'workflow_dispatch' && inputs.run_e2e
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -193,6 +196,7 @@ jobs:
       - name: 构建（preview 需要 dist）
         run: pnpm run build-only
         env:
+          VITE_API_HOST: http://127.0.0.1:10010
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
 
       - name: 运行 E2E
@@ -311,7 +315,7 @@ jobs:
     name: CI 基础检查通过
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # 汇总质量检查、单元测试和构建结果。E2E 暂停期间不参与这个汇总。
+    # 汇总质量检查、单元测试和构建结果。手动 E2E 单独显示结果。
     # `if: always()` + 检查 needs 结果，是为了让「上游被取消」也能正确判定为不通过。
     needs: [quality, test, build]
     if: ${{ always() }}
@@ -321,7 +325,6 @@ jobs:
           echo "quality=${{ needs.quality.result }}"
           echo "test=${{ needs.test.result }}"
           echo "build=${{ needs.build.result }}"
-          echo "e2e=${{ needs.e2e.result }}"
           if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
             echo "::error::有 job 失败"
             exit 1

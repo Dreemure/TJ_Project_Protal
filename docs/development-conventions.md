@@ -63,6 +63,7 @@
   所以 `ref` / `computed` / `onMounted` 都要显式 `import { ... } from 'vue'`。
   唯一例外是 `defineModel` / `defineProps` / `defineEmits` / `defineExpose` 这类**编译器宏**，它们不需要 import。
 - **禁止 `any`**：`vp check` 里 `typescript/no-explicit-any` 是 error。
+- 描述清楚变量、函数和布尔条件的意义，每行写一个语句。较长的参数和对象分行，模板中的复杂条件和计算提到具名变量或计算属性。
 - 组件的**副作用边界**要清楚：请求、`window` 监听、定时器都在 `onMounted` / `onBeforeUnmount` 成对出现。
 
 ---
@@ -116,6 +117,8 @@ const id = ref<Id>('1234567890123456789') // 字符串原样保存、原样提�
 1. **UnoCSS 工具类**（默认选择）
 2. **`uno.config.ts` 的 shortcut**（品牌语义：`bt` / `bt-grey` / `card` / `fx-sb` …）
 3. **`<style scoped>` / SCSS**（组件私有样式：伪元素、复杂选择器、动画）
+
+全局主题变量、标签默认样式和组件库的全局覆盖集中在 `src/assets/scss/base.scss`。SCSS 每行一条声明，选择器及其声明各自分行。
 
 新增工具类前先确认 UnoCSS 能不能直接生成。**常用断点变体写法**：
 

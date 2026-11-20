@@ -11,6 +11,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import type { CourseCardData } from '@/components/types'
+import CourseCover from '@/components/CourseCover.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -59,9 +60,7 @@ const goDetails = (): void => {
     @click="goDetails"
   >
     <!-- 封面：老项目注释说明「暂时不做直播，录播角标先去掉」，迁移时保持无角标 -->
-    <div class="relative h-160px overflow-hidden rounded-t-8px bg-surface max-md:h-180px">
-      <img :src="data.coverUrl" alt="" class="h-full w-full object-cover" />
-    </div>
+    <CourseCover :src="data.coverUrl" lazy class="h-160px rounded-t-8px max-md:h-180px" />
 
     <div class="pd-10">
       <!-- 搜索页课程名里的 <em> 高亮由后端片段提供，颜色统一成主题色 -->

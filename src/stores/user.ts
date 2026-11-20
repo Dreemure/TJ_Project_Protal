@@ -1,6 +1,6 @@
 import { TOKEN_NAME } from '@/config/global'
 import type { UserInfo as ApiUserInfo } from '@/api/user'
-import { tryRefreshToken } from '@/utils/refreshToken'
+import { invalidateTokenRefresh, tryRefreshToken } from '@/utils/refreshToken'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
@@ -24,7 +24,7 @@ const createInitUserInfo = (): UserInfo => ({})
 export const useUserStore = defineStore(
   'user',
   () => {
-    // token 与用户信息，由 persist 插件负责与 sessionStorage 同步
+    // HTTP、流式请求和签名共用 TOKEN_NAME；Pinia 同时持久化界面状态。
     const token = ref<string>(sessionStorage.getItem(TOKEN_NAME) || '')
     const userInfo = ref<UserInfo>(
       JSON.parse(sessionStorage.getItem('userInfo') || 'null') || createInitUserInfo(),
@@ -33,6 +33,8 @@ export const useUserStore = defineStore(
     // 记录用户 token
     const setToken = (newToken: string) => {
       token.value = newToken
+      if (newToken) sessionStorage.setItem(TOKEN_NAME, newToken)
+      else sessionStorage.removeItem(TOKEN_NAME)
     }
 
     // 记录登录时获取的用户信息
@@ -42,13 +44,15 @@ export const useUserStore = defineStore(
 
     // 退出登录
     const logout = () => {
-      token.value = ''
+      invalidateTokenRefresh()
+      setToken('')
       userInfo.value = createInitUserInfo()
     }
 
     // 只清 token
     const removeToken = () => {
-      token.value = ''
+      invalidateTokenRefresh()
+      setToken('')
     }
 
     // store 内部判断是否已登录
@@ -57,7 +61,9 @@ export const useUserStore = defineStore(
     // 未登录时尝试刷新 token
     const ensureLogin = async (): Promise<boolean> => {
       if (isLogin()) return true
-      return tryRefreshToken()
+      if (!(await tryRefreshToken())) return false
+      setToken(sessionStorage.getItem(TOKEN_NAME) ?? '')
+      return isLogin()
     }
 
     return {

@@ -1,409 +1,678 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import Dialog from 'primevue/dialog'
 import {
+  AiRequestError,
   aiFetch,
   aiRequest,
   streamChat,
-  type AiSession,
-  type AiMessage,
   type AiCourse,
+  type AiMessage,
   type AiReference,
+  type AiSession,
   type AiVote,
 } from '@/api/aigc'
+import { usePageSeo } from '@/composables/usePageSeo'
+import { useUserStore } from '@/stores/user'
+
+usePageSeo({ title: '学习助手', indexing: 'protected', canonicalPath: null })
+
+interface ChatMessage extends AiMessage {
+  courses?: AiCourse[]
+  orderIds?: string[]
+}
+
+const starters = [
+  { icon: 'pi-compass', title: '制定学习计划', text: '我每周有 5 小时，怎样从零开始学习 Java？' },
+  { icon: 'pi-book', title: '找一门合适的课', text: '推荐几门适合零基础的编程课程，并说明区别。' },
+  {
+    icon: 'pi-lightbulb',
+    title: '弄懂一个概念',
+    text: '能用一个生活中的例子讲讲什么是面向对象吗？',
+  },
+  { icon: 'pi-pencil', title: '练习与复习', text: '给我三道 SQL 查询练习题，先不要给答案。' },
+]
+
+const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
+const loginLink = { path: '/login', query: { redirect: '/assistant' } }
 const capabilities = ref({ chatEnabled: false, audioEnabled: false })
-const initializing = ref(true)
-const history = ref<AiSession[]>([]),
-  messages = ref<AiMessage[]>([]),
-  courses = ref<AiCourse[]>([])
-const sessionId = ref(''),
-  question = ref(''),
-  busy = ref(false),
-  error = ref(''),
-  feed = ref<HTMLElement>()
-const orderIds = ref<string[]>([])
+const loading = ref(false)
+const ready = ref(false)
+const history = ref<AiSession[]>([])
+const messages = ref<ChatMessage[]>([])
+const sessionId = ref('')
+const question = ref('')
+const error = ref('')
+const busy = ref(false)
+const stopping = ref(false)
+const transcribing = ref(false)
+const showHistory = ref(false)
+const feed = ref<HTMLElement>()
+const composer = ref<HTMLTextAreaElement>()
+const fileInput = ref<HTMLInputElement>()
+type SessionEditMode = 'rename' | 'delete'
+
+interface SessionEdit {
+  session: AiSession
+  mode: SessionEditMode
+}
+
+const sessionEdit = ref<SessionEdit>()
+const sessionTitle = ref('')
+const savingSession = ref(false)
 let controller: AbortController | undefined
-let audioUrl = ''
-async function refresh() {
+let audio: HTMLAudioElement | undefined
+
+const activeSession = computed(() =>
+  history.value.find((session) => session.id === sessionId.value),
+)
+const canSend = computed(() => ready.value && capabilities.value.chatEnabled && userStore.isLogin())
+const conversationBusy = computed(() => busy.value || loading.value)
+
+function coursePriceLabel(price?: number | null): string {
+  if (price == null) return '查看课程'
+  if (price === 0) return '免费'
+  return `¥${(price / 100).toFixed(2)}`
+}
+const composerPlaceholder = computed(() => {
+  if (!userStore.isLogin()) return '登录后即可开始对话'
+  if (!canSend.value) return '模型可用后即可开始对话'
+  return '输入你的问题…'
+})
+
+function showError(reason: unknown) {
+  if (reason instanceof AiRequestError && reason.status === 401) {
+    userStore.logout()
+    ready.value = false
+    resetConversation()
+    history.value = []
+  }
+  error.value = reason instanceof Error ? reason.message : '操作失败，请稍后重试。'
+}
+
+function scrollToLatest(force = false) {
+  const panel = feed.value
+  if (!panel) return
+  const nearBottom = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 130
+  if (force || nearBottom) {
+    void nextTick(() => panel.scrollTo({ top: panel.scrollHeight }))
+  }
+}
+
+async function refreshHistory() {
   history.value = await aiRequest<AiSession[]>('/session/history')
 }
-async function create() {
-  if (busy.value) return
-  await createSession()
-}
-async function createSession() {
-  const session = await aiRequest<AiSession>('/session', { method: 'POST' })
-  sessionId.value = session.id
+
+function resetConversation() {
+  sessionId.value = ''
   messages.value = []
-  courses.value = []
-  orderIds.value = []
-  await refresh()
+  question.value = ''
+  showHistory.value = false
 }
-async function select(session: AiSession) {
-  if (busy.value) return
-  const next = await aiRequest<AiMessage[]>('/session/' + session.id)
-  if (busy.value) return
-  sessionId.value = session.id
-  courses.value = []
-  orderIds.value = []
-  messages.value = next
+
+function newConversation() {
+  resetConversation()
+  error.value = ''
+  void nextTick(() => composer.value?.focus())
 }
-async function remove(session: AiSession) {
-  if (busy.value || !window.confirm('删除这个会话？')) return
+
+async function selectSession(session: AiSession) {
+  if (busy.value || loading.value) return
+  loading.value = true
+  error.value = ''
   try {
-    await aiRequest('/session/history?sessionId=' + session.id, { method: 'DELETE' })
-    if (sessionId.value === session.id) await create()
-    await refresh()
-  } catch (e) {
-    showError(e)
+    const next = await aiRequest<AiMessage[]>('/session/' + encodeURIComponent(session.id))
+    sessionId.value = session.id
+    messages.value = next
+    showHistory.value = false
+    scrollToLatest(true)
+  } catch (reason) {
+    showError(reason)
+  } finally {
+    loading.value = false
   }
 }
-async function rename(session: AiSession) {
-  const title = window.prompt('会话标题', session.title)
-  if (!title?.trim() || busy.value) return
+
+async function initialize() {
+  if (!userStore.isLogin()) return
+  loading.value = true
+  ready.value = false
+  error.value = ''
   try {
-    await aiRequest(
-      '/session/history?sessionId=' + session.id + '&title=' + encodeURIComponent(title),
-      { method: 'PUT' },
-    )
-    await refresh()
-  } catch (e) {
-    showError(e)
+    const [features, sessions] = await Promise.all([
+      aiRequest<typeof capabilities.value>('/capabilities'),
+      aiRequest<AiSession[]>('/session/history'),
+    ])
+    capabilities.value = features
+    history.value = sessions
+    ready.value = true
+  } catch (reason) {
+    showError(reason)
+  } finally {
+    loading.value = false
   }
+  if (ready.value && history.value[0]) await selectSession(history.value[0])
 }
-function showError(e: unknown) {
-  error.value = e instanceof Error ? e.message : '操作失败'
+
+function fillPrompt(text: string) {
+  question.value = text
+  composer.value?.focus()
 }
+
+function choosePrompt(index: number) {
+  const starter = starters[index]
+  if (!starter) return
+  if (userStore.isLogin()) {
+    fillPrompt(starter.text)
+    return
+  }
+  void router.push({ path: '/login', query: { redirect: '/assistant?prompt=' + index } })
+}
+
 async function send(regenerateMessageId?: string) {
   const previous = regenerateMessageId ? messages.value.slice(-2) : []
   const text = previous[0]?.content ?? question.value.trim()
-  if (!text || busy.value || initializing.value || !capabilities.value.chatEnabled) return
+  if (!text || busy.value || loading.value || !canSend.value) return
   error.value = ''
-  courses.value = []
-  orderIds.value = []
   busy.value = true
-  controller = new AbortController()
-  let answer: AiMessage | undefined
+  const request = new AbortController()
+  controller = request
+  let pending = false
   try {
-    if (!sessionId.value) await createSession()
-    if (controller.signal.aborted) return
+    if (!sessionId.value) {
+      const session = await aiRequest<AiSession>('/session', {
+        method: 'POST',
+        signal: request.signal,
+      })
+      sessionId.value = session.id
+    }
+    if (request.signal.aborted) return
     if (regenerateMessageId) messages.value.splice(-2)
     else question.value = ''
     messages.value.push({ role: 'user', content: text }, { role: 'assistant', content: '' })
-    answer = messages.value[messages.value.length - 1]!
-    const reply = answer
+    pending = true
+    const reply = messages.value[messages.value.length - 1]!
+    scrollToLatest(true)
+
     await streamChat(
       sessionId.value,
       text,
-      controller.signal,
+      request.signal,
       (event) => {
         if (event.eventType === 'data') reply.content += String(event.eventData)
         if (event.eventType === 'message') reply.id = String(event.eventData)
         if (event.eventType === 'references') reply.references = event.eventData as AiReference[]
         if (event.eventType === 'param') {
           const tool = event.eventData as { name: string; data: unknown }
-          if (tool.name === 'searchCourses') courses.value = tool.data as AiCourse[]
-          if (tool.name === 'courseInfo') courses.value = [tool.data as AiCourse]
-          if (tool.name === 'prePlaceOrder')
-            orderIds.value = ((tool.data as { courses?: AiCourse[] }).courses ?? []).map((course) =>
+          if (tool.name === 'searchCourses') reply.courses = tool.data as AiCourse[]
+          if (tool.name === 'courseInfo') reply.courses = [tool.data as AiCourse]
+          if (tool.name === 'prePlaceOrder') {
+            reply.orderIds = ((tool.data as { courses?: AiCourse[] }).courses ?? []).map((course) =>
               String(course.id),
             )
+          }
         }
-        void nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }))
+        scrollToLatest()
       },
       regenerateMessageId,
     )
-  } catch (e) {
-    if (!(e instanceof DOMException && e.name === 'AbortError')) {
-      showError(e)
-      if (!regenerateMessageId && !answer?.id) question.value = text
+    if (!reply.content && !reply.courses?.length && !reply.orderIds?.length) {
+      throw new Error('这次没有收到回复，可以重新发送。')
     }
-  } finally {
-    if (answer && regenerateMessageId && !answer.id) {
+    pending = false
+  } catch (reason) {
+    const reply = messages.value.at(-1)
+    if (pending && !reply?.id && (regenerateMessageId || !reply?.content)) {
       messages.value.splice(-2, 2, ...previous)
-    } else if (answer && !answer.content) {
-      messages.value.splice(-2)
-      question.value = text
+      if (!regenerateMessageId) question.value = text
     }
-    busy.value = false
+    if (!request.signal.aborted) showError(reason)
+  } finally {
     controller = undefined
-    await refresh().catch(showError)
+    busy.value = false
+    if (userStore.isLogin()) await refreshHistory().catch(showError)
   }
 }
+
 async function stop() {
+  if (!controller || stopping.value) return
+  stopping.value = true
   try {
-    await aiRequest('/chat/stop?sessionId=' + sessionId.value, { method: 'POST' })
-  } catch (e) {
-    showError(e)
+    if (sessionId.value) {
+      await aiRequest('/chat/stop?sessionId=' + encodeURIComponent(sessionId.value), {
+        method: 'POST',
+      })
+    } else {
+      controller.abort()
+    }
+  } catch (reason) {
     controller?.abort()
+    showError(reason)
+  } finally {
+    stopping.value = false
   }
 }
+
+function openSessionEdit(session: AiSession, mode: SessionEditMode) {
+  sessionTitle.value = session.title
+  sessionEdit.value = { session, mode }
+}
+
+async function saveSessionEdit() {
+  const edit = sessionEdit.value
+  if (!edit || savingSession.value) return
+  const title = sessionTitle.value.trim()
+  if (edit.mode === 'rename' && !title) return
+  savingSession.value = true
+  error.value = ''
+  const params = new URLSearchParams({ sessionId: edit.session.id })
+  if (edit.mode === 'rename') params.set('title', title)
+  try {
+    await aiRequest('/session/history?' + params.toString(), {
+      method: edit.mode === 'rename' ? 'PUT' : 'DELETE',
+    })
+    if (edit.mode === 'delete' && sessionId.value === edit.session.id) resetConversation()
+    sessionEdit.value = undefined
+    await refreshHistory()
+  } catch (reason) {
+    sessionEdit.value = undefined
+    showError(reason)
+  } finally {
+    savingSession.value = false
+  }
+}
+
 async function feedback(message: AiMessage, vote: AiVote) {
   const choice = vote === message.feedback ? 'clear' : vote
   try {
-    await aiRequest('/session/' + sessionId.value + '/feedback', {
+    await aiRequest('/session/' + encodeURIComponent(sessionId.value) + '/feedback', {
       method: 'PUT',
       body: JSON.stringify({ messageId: message.id, vote: choice }),
     })
     message.feedback = choice === 'clear' ? undefined : choice
-  } catch (e) {
-    showError(e)
+  } catch (reason) {
+    showError(reason)
   }
 }
+
+function clearAudio() {
+  if (!audio) return
+  audio.pause()
+  URL.revokeObjectURL(audio.src)
+  audio = undefined
+}
+
 async function speak(content: string) {
   try {
     const response = await aiFetch('/audio/tts-stream', { method: 'POST', body: content })
-    if (audioUrl) URL.revokeObjectURL(audioUrl)
-    audioUrl = URL.createObjectURL(await response.blob())
-    await new Audio(audioUrl).play()
-  } catch (e) {
-    showError(e)
+    clearAudio()
+    audio = new Audio(URL.createObjectURL(await response.blob()))
+    await audio.play()
+  } catch (reason) {
+    showError(reason)
   }
 }
+
 async function transcribe(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !canSend.value) return
+  const form = new FormData()
+  form.append('audioFile', file)
+  transcribing.value = true
+  error.value = ''
   try {
-    const form = new FormData()
-    form.append('audioFile', file)
-    question.value = await aiRequest<string>('/audio/stt', { method: 'POST', body: form })
-  } catch (e) {
-    showError(e)
+    fillPrompt(await aiRequest<string>('/audio/stt', { method: 'POST', body: form }))
+  } catch (reason) {
+    showError(reason)
+  } finally {
+    transcribing.value = false
   }
 }
-onMounted(async () => {
-  try {
-    capabilities.value = await aiRequest('/capabilities')
-    await refresh()
-    if (history.value[0]) await select(history.value[0])
-    else await create()
-  } catch (e) {
-    showError(e)
-  } finally {
-    initializing.value = false
+
+onMounted(() => {
+  const prompt = route.query.prompt
+  if (typeof prompt === 'string' && /^[0-9]+$/.test(prompt)) {
+    question.value = starters[Number(prompt)]?.text ?? ''
   }
+  void initialize()
 })
 onBeforeUnmount(() => {
   controller?.abort()
-  if (audioUrl) URL.revokeObjectURL(audioUrl)
+  clearAudio()
 })
 </script>
+
 <template>
-  <main class="assistant">
-    <aside>
-      <button :disabled="busy" @click="create().catch(showError)">＋ 新会话</button>
-      <h2>最近的对话</h2>
-      <div v-for="session in history" :key="session.id" class="session">
-        <button
-          :disabled="busy"
-          :class="{ selected: sessionId === session.id }"
-          @click="select(session).catch(showError)"
-        >
-          {{ session.title }}
-        </button>
-        <button :disabled="busy" aria-label="修改标题" @click="rename(session)">改名</button
-        ><button :disabled="busy" aria-label="删除会话" @click="remove(session)">删除</button>
-      </div>
-    </aside>
-    <section>
-      <h1>天机学习助手</h1>
-      <p v-if="!initializing && !capabilities.chatEnabled" role="status">
-        学习助手暂未启用，会话记录仍可查看。
-      </p>
-      <p>聊知识、找课程，也可以一起安排学习计划。</p>
-      <div ref="feed" class="messages" aria-live="polite">
-        <p v-if="!messages.length" class="empty">试试问：我想学习 Java，应该从哪里开始？</p>
-        <article v-for="(message, index) in messages" :key="index" :class="message.role">
-          <b>{{ message.role === 'user' ? '我' : '学习助手' }}</b>
-          <p>{{ message.content || (busy ? '正在思考…' : '暂无回复') }}</p>
-          <details v-if="message.references?.length">
-            <summary>参考资料</summary>
-            <ol>
-              <li v-for="(source, sourceIndex) in message.references" :key="sourceIndex">
-                <strong>{{ source.title }}{{ source.source ? ' · ' + source.source : '' }}</strong>
-                <p>{{ source.text }}</p>
-              </li>
-            </ol>
-          </details>
-          <button
-            v-if="
-              message.role === 'assistant' && message.content && !busy && capabilities.audioEnabled
-            "
-            @click="speak(message.content)"
-          >
-            朗读
-          </button>
-          <template v-if="message.id && !busy">
-            <button :aria-pressed="message.feedback === 'up'" @click="feedback(message, 'up')">
-              {{ message.feedback === 'up' ? '已赞' : '有用' }}
-            </button>
-            <button :aria-pressed="message.feedback === 'down'" @click="feedback(message, 'down')">
-              {{ message.feedback === 'down' ? '已标记' : '无用' }}
-            </button>
-            <button
-              :aria-pressed="message.feedback === 'report'"
-              @click="feedback(message, 'report')"
-            >
-              {{ message.feedback === 'report' ? '已举报' : '举报' }}
-            </button>
-            <button v-if="index === messages.length - 1" @click="send(message.id)">重新生成</button>
-          </template>
-        </article>
-      </div>
-      <div v-if="courses.length" class="courses">
-        <button
-          v-for="course in courses"
-          :key="course.id"
-          @click="router.push({ path: '/classDetails', query: { id: String(course.id) } })"
-        >
-          {{ course.name }} · ¥{{ ((course.price ?? 0) / 100).toFixed(2) }}
-        </button>
+  <main class="study relative grid overflow-hidden">
+    <aside
+      id="study-history"
+      class="study-sidebar flex min-h-0 flex-col bg-white"
+      :class="{ 'history-open': showHistory }"
+    >
+      <div class="study-brand flex items-center gap-0.65rem">
+        <span class="brand-icon"><i class="pi pi-sparkles" aria-hidden="true"></i></span>
+        <span>学习助手</span>
       </div>
       <button
-        v-if="orderIds.length"
-        @click="router.push({ path: '/pay/settlement', query: { courseIds: orderIds.join(',') } })"
+        type="button"
+        class="new-chat w-full flex items-center justify-center gap-0.65rem"
+        :disabled="conversationBusy"
+        @click="newConversation"
       >
-        查看课程并确认订单
+        <i class="pi pi-plus" aria-hidden="true"></i> 新建对话
       </button>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <form @submit.prevent="send()">
-        <textarea
-          v-model="question"
-          maxlength="4000"
-          :disabled="busy"
-          aria-label="你的问题"
-          placeholder="输入问题…"
-          @keydown.ctrl.enter.prevent="send()"
-        />
-        <div class="actions">
-          <label
-            >上传语音<input
-              type="file"
-              accept="audio/*"
-              :disabled="busy || !capabilities.audioEnabled"
-              @change="transcribe" /></label
-          ><button v-if="busy" type="button" @click="stop">停止生成</button
-          ><button
-            v-else
-            type="submit"
-            :disabled="!question.trim() || initializing || !capabilities.chatEnabled"
+
+      <h2>最近对话</h2>
+      <p v-if="!userStore.isLogin()" class="history-hint">登录后可保存和继续对话。</p>
+      <p v-else-if="!history.length && !loading" class="history-hint">暂无对话。</p>
+      <ul v-else class="history-list m-0 min-h-0 list-none overflow-auto">
+        <li
+          v-for="session in history"
+          :key="session.id"
+          :class="{ 'current-session': session.id === sessionId }"
+        >
+          <button
+            type="button"
+            class="history-item min-w-0 flex flex-1 items-center gap-0.65rem text-left"
+            :title="session.title"
+            :aria-current="session.id === sessionId ? 'true' : undefined"
+            :disabled="conversationBusy"
+            @click="selectSession(session)"
           >
-            发送
+            <i class="pi pi-comment" aria-hidden="true"></i>
+            <span>{{ session.title || '未命名对话' }}</span>
+          </button>
+          <button
+            type="button"
+            class="history-action"
+            aria-label="修改标题"
+            :disabled="conversationBusy"
+            @click="openSessionEdit(session, 'rename')"
+          >
+            <i class="pi pi-pencil" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            class="history-action"
+            aria-label="删除会话"
+            :disabled="busy || loading"
+            @click="openSessionEdit(session, 'delete')"
+          >
+            <i class="pi pi-trash" aria-hidden="true"></i>
+          </button>
+        </li>
+      </ul>
+      <router-link to="/classSearch" class="browse-link mt-auto flex items-center gap-0.65rem">
+        <i class="pi pi-book" aria-hidden="true"></i> 浏览课程库
+        <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+      </router-link>
+    </aside>
+
+    <section class="study-chat grid min-h-0 min-w-0" aria-labelledby="study-title">
+      <header class="chat-header flex items-center justify-between gap-0.75rem bg-white">
+        <button
+          type="button"
+          class="history-toggle icon-button"
+          aria-label="对话历史"
+          aria-controls="study-history"
+          :aria-expanded="showHistory"
+          @click="showHistory = !showHistory"
+        >
+          <i class="pi pi-history" aria-hidden="true"></i>
+        </button>
+        <div class="chat-heading min-w-0">
+          <h1 id="study-title">天机学习助手</h1>
+          <span v-if="activeSession">{{ activeSession.title }}</span>
+        </div>
+        <button
+          type="button"
+          class="mobile-new icon-button"
+          aria-label="新建对话"
+          :disabled="conversationBusy"
+          @click="newConversation"
+        >
+          <i class="pi pi-plus" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <div v-if="!userStore.isLogin()" class="study-notice">
+        <i class="pi pi-lock" aria-hidden="true"></i>
+        <span>登录后即可提问，并在这里查看对话历史。</span>
+        <router-link :to="loginLink">
+          登录 <i class="pi pi-arrow-right" aria-hidden="true"></i>
+        </router-link>
+      </div>
+      <div v-else-if="loading || (ready && !canSend)" class="study-notice" role="status">
+        <i :class="loading ? 'pi pi-spin pi-spinner' : 'pi pi-info-circle'" aria-hidden="true"></i>
+        <span>{{ loading ? '正在加载对话…' : '学习助手暂未启用，会话记录仍可查看。' }}</span>
+        <router-link v-if="!loading" to="/classSearch">浏览课程</router-link>
+      </div>
+
+      <div ref="feed" class="chat-scroll">
+        <div v-if="!messages.length" class="welcome">
+          <h2>今天想学点什么？</h2>
+          <p>找一门课、弄懂一个概念，或为自己安排一份学习计划。</p>
+          <div class="starter-grid">
+            <button
+              v-for="(starter, index) in starters"
+              :key="starter.title"
+              type="button"
+              class="starter"
+              :disabled="busy || loading || (userStore.isLogin() && !canSend)"
+              @click="choosePrompt(index)"
+            >
+              <i class="pi" :class="starter.icon" aria-hidden="true"></i>
+              <span>
+                <strong>{{ starter.title }}</strong>
+                <small>{{ starter.text }}</small>
+              </span>
+              <i class="pi pi-arrow-up-right starter-arrow" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div v-else class="chat-feed" role="log" aria-label="对话消息">
+          <article
+            v-for="(message, index) in messages"
+            :key="index"
+            class="chat-turn"
+            :class="message.role"
+          >
+            <span class="turn-icon">
+              <i
+                class="pi"
+                :class="message.role === 'user' ? 'pi-user' : 'pi-sparkles'"
+                aria-hidden="true"
+              ></i>
+            </span>
+            <div class="turn-body">
+              <strong class="turn-name">{{ message.role === 'user' ? '我' : '学习助手' }}</strong>
+              <p class="turn-text">
+                {{ message.content || (busy ? '正在思考…' : '暂无文本回复') }}
+              </p>
+              <details v-if="message.references?.length" class="references">
+                <summary>参考资料（{{ message.references.length }}）</summary>
+                <ol>
+                  <li v-for="(source, sourceIndex) in message.references" :key="sourceIndex">
+                    <strong>{{ source.title }}</strong>
+                    <small v-if="source.source"> · {{ source.source }}</small>
+                    <p>{{ source.text }}</p>
+                  </li>
+                </ol>
+              </details>
+
+              <div v-if="message.courses?.length" class="course-results">
+                <router-link
+                  v-for="course in message.courses"
+                  :key="course.id"
+                  :to="{ path: '/classDetails', query: { id: String(course.id) } }"
+                  class="course-result"
+                >
+                  <i class="pi pi-book" aria-hidden="true"></i>
+                  <span>{{ course.name }}</span>
+                  <strong>{{ coursePriceLabel(course.price) }}</strong>
+                </router-link>
+              </div>
+              <router-link
+                v-if="message.orderIds?.length"
+                class="checkout-link"
+                :to="{ path: '/pay/settlement', query: { courseIds: message.orderIds.join(',') } }"
+              >
+                查看课程并确认订单 <i class="pi pi-arrow-right" aria-hidden="true"></i>
+              </router-link>
+
+              <div v-if="message.role === 'assistant' && !busy" class="reply-actions">
+                <button
+                  v-if="message.content && capabilities.audioEnabled"
+                  type="button"
+                  aria-label="朗读"
+                  title="朗读"
+                  @click="speak(message.content)"
+                >
+                  <i class="pi pi-volume-up" aria-hidden="true"></i>
+                </button>
+                <template v-if="message.id">
+                  <button
+                    type="button"
+                    aria-label="有用"
+                    title="有用"
+                    :aria-pressed="message.feedback === 'up'"
+                    @click="feedback(message, 'up')"
+                  >
+                    <i class="pi pi-thumbs-up" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="无用"
+                    title="无用"
+                    :aria-pressed="message.feedback === 'down'"
+                    @click="feedback(message, 'down')"
+                  >
+                    <i class="pi pi-thumbs-down" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="举报"
+                    title="举报"
+                    :aria-pressed="message.feedback === 'report'"
+                    @click="feedback(message, 'report')"
+                  >
+                    <i class="pi pi-flag" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    v-if="canSend && index === messages.length - 1"
+                    type="button"
+                    aria-label="重新生成"
+                    title="重新生成"
+                    @click="send(message.id)"
+                  >
+                    <i class="pi pi-refresh" aria-hidden="true"></i>
+                  </button>
+                </template>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="composer-area">
+        <div v-if="error" class="inline-error" role="alert">
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          <span>{{ error }}</span>
+          <button v-if="userStore.isLogin() && !ready" type="button" @click="initialize">
+            重试
+          </button>
+          <button v-else type="button" aria-label="关闭提示" @click="error = ''">
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </div>
+        <form class="composer" @submit.prevent="send()">
+          <textarea
+            ref="composer"
+            v-model="question"
+            maxlength="4000"
+            rows="2"
+            :disabled="busy || loading || !canSend"
+            :placeholder="composerPlaceholder"
+            aria-label="你的问题"
+            @keydown.ctrl.enter.prevent="send()"
+            @keydown.meta.enter.prevent="send()"
+          />
+          <div class="composer-actions">
+            <button
+              v-if="capabilities.audioEnabled"
+              type="button"
+              class="upload-audio"
+              :disabled="busy || transcribing || !canSend"
+              @click="fileInput?.click()"
+            >
+              <i class="pi pi-microphone" aria-hidden="true"></i>
+              {{ transcribing ? '正在识别…' : '上传语音' }}
+            </button>
+            <input ref="fileInput" type="file" accept="audio/*" hidden @change="transcribe" />
+            <button
+              v-if="busy"
+              type="button"
+              class="send-button"
+              :disabled="stopping"
+              @click="stop"
+            >
+              <i class="pi pi-stop" aria-hidden="true"></i> 停止生成
+            </button>
+            <button
+              v-else
+              type="submit"
+              class="send-button"
+              :disabled="!question.trim() || !canSend || loading"
+            >
+              发送 <i class="pi pi-arrow-up" aria-hidden="true"></i>
+            </button>
+          </div>
+        </form>
+        <p class="composer-note">
+          学习建议仅供参考。<span v-if="canSend">Ctrl / ⌘ + Enter 发送</span>
+        </p>
+      </div>
+    </section>
+
+    <Dialog
+      :visible="!!sessionEdit"
+      :header="sessionEdit?.mode === 'rename' ? '修改对话标题' : '删除对话'"
+      modal
+      :style="{ width: 'min(26rem, 92vw)' }"
+      :closable="!savingSession"
+      :close-on-escape="!savingSession"
+      @update:visible="
+        (visible) => {
+          if (!visible) sessionEdit = undefined
+        }
+      "
+    >
+      <form class="session-form" @submit.prevent="saveSessionEdit">
+        <label v-if="sessionEdit?.mode === 'rename'">
+          对话标题
+          <input v-model="sessionTitle" maxlength="60" required />
+        </label>
+        <p v-else>删除后，这段对话的记录将无法恢复。</p>
+        <div class="session-form-actions">
+          <button type="button" :disabled="savingSession" @click="sessionEdit = undefined">
+            取消
+          </button>
+          <button
+            type="submit"
+            class="send-button"
+            :disabled="savingSession || (sessionEdit?.mode === 'rename' && !sessionTitle.trim())"
+          >
+            {{ sessionEdit?.mode === 'rename' ? '保存' : '删除对话' }}
           </button>
         </div>
       </form>
-      <small>回答仅供学习参考，课程与价格请以详情页为准。</small>
-    </section>
+    </Dialog>
   </main>
 </template>
-<style scoped>
-.assistant {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  max-width: 1200px;
-  margin: 32px auto;
-  gap: 28px;
-  padding: 20px;
-  color: #243044;
-}
-aside {
-  border-right: 1px solid #e5e7eb;
-  padding-right: 18px;
-}
-h1 {
-  font-size: 28px;
-}
-h2 {
-  font-size: 15px;
-  margin: 24px 0;
-}
-button {
-  border: 1px solid #dce3ed;
-  border-radius: 8px;
-  background: white;
-  padding: 8px 12px;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.session {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 12px;
-}
-.session > button:first-child {
-  width: 100%;
-  text-align: left;
-}
-.selected {
-  background: #edf5ff;
-}
-.messages {
-  height: 48vh;
-  overflow: auto;
-  padding: 16px 0;
-}
-.messages article {
-  background: #f4f7fb;
-  border-radius: 12px;
-  padding: 16px;
-  margin: 12px 0;
-}
-.messages .user {
-  background: #eaf3ff;
-  margin-left: 12%;
-}
-.messages p {
-  white-space: pre-wrap;
-  line-height: 1.8;
-}
-.empty {
-  color: #64748b;
-}
-textarea {
-  width: 100%;
-  min-height: 90px;
-  padding: 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  box-sizing: border-box;
-}
-.actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 10px 0;
-}
-.actions input {
-  max-width: 190px;
-}
-.courses {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.error {
-  color: #bd2525;
-}
-small {
-  color: #64748b;
-}
-@media (max-width: 700px) {
-  .assistant {
-    grid-template-columns: 1fr;
-    margin: 8px auto;
-  }
-  aside {
-    border: 0;
-    max-height: 160px;
-    overflow: auto;
-  }
-  .messages {
-    height: 44vh;
-  }
-}
-</style>
+
+<style scoped src="./assistant.scss" lang="scss"></style>

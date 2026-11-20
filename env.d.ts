@@ -59,19 +59,7 @@ interface ImportMetaEnv {
    * 运行时的 `location.origin`。
    */
   readonly VITE_SITE_URL?: string
-  /**
-   * 接口网关地址的**构建期覆盖**，用于容器化部署（见 `docker/Dockerfile`）。
-   *
-   * <p><b>不设置时行为与改动前完全一致</b> —— `getApiHost()` 仍然走
-   * `src/config/proxy.ts` 里那张按 `MODE` 索引的表。只有显式传入非空值时才覆盖，
-   * 所以本地开发、现有 CI、原有部署都不受影响。</p>
-   *
-   * <p>用途：那张表里的生产地址是写死的域名，而容器部署要指向 compose 里的网关
-   * （宿主端口 10010）。给一个环境变量出口，比为部署改源码安全得多。</p>
-   *
-   * <p>⚠️ 这是**构建期**变量：它被 Vite 内联进产物，改它必须重新构建镜像，
-   * 运行时改环境变量是无效的。</p>
-   */
+  /** 浏览器可访问的 Java 网关地址，由 Vite 在构建时写入静态文件。 */
   readonly VITE_API_HOST?: string
 }
 

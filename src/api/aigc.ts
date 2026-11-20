@@ -1,6 +1,7 @@
 import { applySignature } from '@/utils/sign'
 import { tryRefreshToken } from '@/utils/refreshToken'
 import { getApiHost } from '@/config/proxy'
+import { TOKEN_NAME } from '@/config/global'
 const host = getApiHost()
 
 export interface AiSession {
@@ -34,30 +35,42 @@ export interface AiCourse {
   coverUrl?: string
 }
 
+export class AiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
 export async function aiFetch(
   path: string,
   init: RequestInit = {},
   retry = true,
 ): Promise<Response> {
   const headers = new Headers(init.headers)
-  const token = sessionStorage.getItem('token')
+  const token = sessionStorage.getItem(TOKEN_NAME)
   if (token) headers.set('authorization', token)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const url = host.replace(/\/+$/, '') + '/aigc' + path
   await applySignature({ method: init.method ?? 'GET', url, headers })
-  const response = await fetch(url, { ...init, headers, credentials: 'include' })
+  const response = await fetch(url, { ...init, headers, credentials: 'include' }).catch((error) => {
+    if (init.signal?.aborted) throw error
+    throw new Error('连接学习助手失败，请稍后重试。', { cause: error })
+  })
   if (response.status === 401 && retry && (await tryRefreshToken()))
     return aiFetch(path, init, false)
   if (!response.ok) {
     const error = (await response.json().catch(() => ({}))) as { msg?: string }
-    throw new Error(error.msg ?? 'AI 服务暂不可用')
+    throw new AiRequestError(error.msg ?? '学习助手暂不可用，请稍后重试。', response.status)
   }
   return response
 }
 export async function aiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await aiFetch(path, init)
   const envelope = (await response.json()) as { code: number; msg?: string; data: T }
-  if (envelope.code !== 200) throw new Error(envelope.msg ?? '请求失败')
+  if (envelope.code !== 200) throw new AiRequestError(envelope.msg ?? '请求失败', envelope.code)
   return envelope.data
 }
 export function parseEvents(buffer: string): { events: AiEvent[]; rest: string } {

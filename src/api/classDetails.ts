@@ -30,6 +30,7 @@ export interface CourseBaseInfo {
   name: string
   coverUrl?: string
   introduce?: string
+  usePeople?: string
   detail?: string
   /** 价格，单位分 */
   price?: number
@@ -50,7 +51,7 @@ export interface CourseBaseInfo {
   /** 课程评分 */
   coureScore?: number
   score?: number
-  /** 有效期（天） */
+  /** 有效期（月） */
   validDuration?: number
   purchaseStartTime?: string
   purchaseEndTime?: string

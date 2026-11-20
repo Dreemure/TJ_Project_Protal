@@ -10,14 +10,7 @@
  */
 import type { RouteRecordRaw } from 'vue-router'
 
-/**
- * 首页重定向。
- *
- * 必须排在文件式路由 **之前**：`unplugin-vue-router` 会为 `src/pages/index.vue`
- * 生成一条 `path === '/'` 的路由（该文件只是一个空的 `<router-view>` 外壳）。
- * 如果它排在前面，访问 `/` 就会渲染这个空壳而不是重定向到 `/main`，
- * 结果既是空白页，又和 `/main` 构成两个可被索引的重复地址。
- */
+/** 将根路径统一重定向到 Portal 首页。 */
 const homeRedirect: RouteRecordRaw = {
   path: '/',
   redirect: '/main',
@@ -41,12 +34,7 @@ export function buildRouteList(autoRoutes: readonly RouteRecordRaw[]): RouteReco
   return [homeRedirect, ...getPageRoutes(autoRoutes), catchAllRedirect]
 }
 
-/**
- * 文件式路由生成的页面路由（已去掉自动生成的 `/`，不含首页重定向与兜底）。
- *
- * 由 {@link buildRouteList} 内部使用（顺序逻辑只留这一处）；
- * 曾被 `src/stores/permission.ts` 的按角色路由过滤复用，那个 store 是迁移残留、已删除。
- */
+/** 过滤根路径，避免文件式路由覆盖显式首页重定向。 */
 export function getPageRoutes(autoRoutes: readonly RouteRecordRaw[]): RouteRecordRaw[] {
   return autoRoutes.filter((route) => route.path !== '/')
 }

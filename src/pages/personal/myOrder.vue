@@ -183,6 +183,7 @@ const changeEvalCourse = async (courseId: Id): Promise<void> => {
 
 /** 提交评价（动作类请求，直接调用接口；后端是 upsert，新建与修改同一个接口） */
 const submitEvaluation = async (): Promise<void> => {
+  if (evalSubmitting.value) return
   if (evalCourseId.value === undefined) {
     getToast()?.add({ severity: 'warn', summary: '请选择要评价的课程', life: 3000 })
     return
@@ -407,7 +408,7 @@ const goPayment = (item: OrderRow): void => {
       modal
       :draggable="false"
       header="评价课程"
-      :style="{ width: '480px' }"
+      :style="{ width: 'min(480px, calc(100vw - 32px))' }"
       @update:visible="closeEvalDialog"
     >
       <div class="ft-14">
@@ -415,41 +416,60 @@ const goPayment = (item: OrderRow): void => {
         <div v-if="evalCourses.length > 1" class="mb-16px">
           <div class="mb-8px text-ink-3">选择课程</div>
           <div class="flex flex-wrap gap-8px">
-            <span
+            <button
               v-for="it in evalCourses"
               :key="String(it.id)"
-              class="cursor-pointer rounded-4px border border-solid px-10px py-4px text-13px"
+              type="button"
+              class="rounded-8px border-none px-12px py-8px text-14px disabled:cursor-not-allowed"
               :class="
                 sameId(it.courseId, evalCourseId)
-                  ? 'border-main text-main'
-                  : 'border-ink-5 text-ink-2'
+                  ? 'bg-danger-soft text-danger'
+                  : 'bg-surface-5 text-ink-2'
               "
+              :aria-pressed="sameId(it.courseId, evalCourseId)"
+              :disabled="evalSubmitting"
               @click="changeEvalCourse(it.courseId)"
             >
               {{ it.name }}
-            </span>
+            </button>
           </div>
         </div>
         <div v-else class="mb-16px text-ink-3">课程：{{ evalCourseName || '--' }}</div>
 
-        <div class="mb-16px flex items-center gap-10px">
+        <div
+          class="mb-16px flex flex-wrap items-center gap-10px"
+          role="group"
+          aria-label="课程评分"
+        >
           <span class="text-ink-3">评分</span>
-          <Rating v-model="evalScore" :stars="5" />
+          <Rating v-model="evalScore" :stars="5" :disabled="evalSubmitting" />
+          <span class="text-ink-3" aria-live="polite">{{ evalScore }} / 5</span>
         </div>
 
         <div class="mb-16px">
-          <div class="mb-8px text-ink-3">评价内容（可只打分不写字）</div>
+          <label for="order-evaluation-content" class="mb-8px block text-ink-3">
+            评价内容（选填）
+          </label>
           <Textarea
+            id="order-evaluation-content"
             v-model="evalContent"
-            :rows="4"
+            rows="4"
+            auto-resize
             :maxlength="512"
-            placeholder="说说这门课哪里好、哪里可以更好～"
-            class="w-full"
+            placeholder="分享你的学习体验"
+            class="order-evaluation-textarea"
+            :disabled="evalSubmitting"
           />
+          <div class="mt-4px text-right text-12px text-ink-3">{{ evalContent.length }} / 512</div>
         </div>
 
         <div class="flex items-center gap-8px">
-          <Checkbox v-model="evalAnonymous" binary input-id="eval-anonymous" />
+          <Checkbox
+            v-model="evalAnonymous"
+            binary
+            input-id="eval-anonymous"
+            :disabled="evalSubmitting"
+          />
           <label for="eval-anonymous" class="cursor-pointer text-13px text-ink-3">
             匿名评价（列表里不显示你的昵称与头像）
           </label>
@@ -457,18 +477,39 @@ const goPayment = (item: OrderRow): void => {
       </div>
       <template #footer>
         <div class="flex justify-end gap-10px">
-          <span class="bt bt-round bg-ink-7! text-14px! leading-28px!" @click="closeEvalDialog">
+          <button
+            type="button"
+            class="order-evaluation-action rounded-8px border-none bg-surface-5 px-16px text-14px text-ink-2"
+            :disabled="evalSubmitting"
+            @click="closeEvalDialog"
+          >
             取消
-          </span>
-          <span
-            class="bt bt-round text-14px! leading-28px!"
-            :class="evalSubmitting ? 'cursor-not-allowed! opacity-60!' : ''"
+          </button>
+          <button
+            type="button"
+            class="order-evaluation-action bt-red rounded-8px border-none px-20px text-14px disabled:(cursor-not-allowed opacity-60)"
+            :disabled="evalSubmitting"
             @click="submitEvaluation"
           >
             {{ evalSubmitting ? '提交中…' : '提交评价' }}
-          </span>
+          </button>
         </div>
       </template>
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.order-evaluation-textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 12rem;
+  overflow-y: auto;
+  resize: none;
+}
+
+.order-evaluation-action {
+  min-height: 2.75rem;
+}
+</style>

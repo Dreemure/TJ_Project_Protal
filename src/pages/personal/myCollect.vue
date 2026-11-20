@@ -18,7 +18,6 @@
 import Paginator from 'primevue/paginator'
 import type { PageState } from 'primevue/paginator'
 import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 
 import { useRequest } from 'vue-hooks-plus'
 
@@ -27,6 +26,7 @@ import type { CollectVO } from '@/api/collect'
 import { sameId, unwrapData } from '@/api/types'
 import type { Id, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
+import CourseCover from '@/components/CourseCover.vue'
 import Empty from '@/components/Empty.vue'
 import { getConfirm, getToast } from '@/utils/primevue-feedback'
 
@@ -44,8 +44,6 @@ usePageSeo({
   canonicalPath: seo.path,
   indexing: 'protected',
 })
-
-const router = useRouter()
 
 /** 分页参数：后端 `PageQuery` 用的是 `pageNo` / `pageSize` */
 const params = reactive<PageParams>({ pageNo: 1, pageSize: 10 })
@@ -79,10 +77,10 @@ const onPage = (event: PageState): void => {
 /** 标题：后端跨服务取不到课程时会缺失该字段，兜底成文案而不是渲染出 undefined */
 const titleOf = (item: CollectItem): string => item.title || '未命名课程'
 
-const goDetails = (item: CollectItem): void => {
-  if (!item.bizId) return
-  router.push({ path: '/classDetails', query: { id: String(item.bizId) } })
-}
+const courseLink = (item: CollectItem) => ({
+  path: '/classDetails',
+  query: { id: String(item.bizId) },
+})
 
 /** 取消收藏：先确认再执行，与老项目「删除类操作必确认」的习惯一致 */
 const cancelCollect = (item: CollectItem): void => {
@@ -119,7 +117,8 @@ const cancelCollectAction = async (item: CollectItem): Promise<void> => {
     getToast()?.add({ severity: 'success', summary: '已取消收藏', life: 3000 })
 
     // 删掉当前页最后一条时回退一页，避免停在空白页（改 pageNo 会触发 refreshDeps 重取）
-    if (list.value.length === 1 && params.pageNo > 1) {
+    const lastItemOnPage = list.value.length === 1
+    if (lastItemOnPage && params.pageNo > 1) {
       params.pageNo -= 1
     } else {
       await refresh()
@@ -138,39 +137,37 @@ const cancelCollectAction = async (item: CollectItem): Promise<void> => {
       <CardsTitle class="marg-bt-20" title="我的收藏" />
 
       <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
-      <div v-else-if="list.length === 0" class="py-40px"><Empty desc="还没有收藏任何课程" /></div>
+      <div v-else-if="list.length === 0" class="py-40px">
+        <Empty desc="还没有收藏任何课程" />
+      </div>
 
       <template v-else>
         <div
           v-for="item in list"
           :key="item.id"
-          class="marg-bt-20 flex items-center border-b border-solid border-ink-5 pb-20px last:border-b-0 max-md:(flex-col items-stretch)"
+          class="collection-row flex items-center gap-16px py-16px max-md:(flex-col items-stretch)"
         >
-          <img
-            v-if="item.coverUrl"
-            :src="item.coverUrl"
-            alt=""
-            class="h-100px w-180px shrink-0 cursor-pointer rounded-8px object-cover max-md:(h-auto w-full)"
-            @click="goDetails(item)"
-          />
-          <!-- 后端跨服务取不到封面 / 字段缺失时不留破图占位 -->
-          <div
-            v-else
-            class="fx-cl-ct h-100px w-180px shrink-0 rounded-8px bg-surface-3 ft-12 text-ink-3 max-md:(h-120px w-full)"
+          <RouterLink
+            :to="courseLink(item)"
+            class="block aspect-video w-180px shrink-0 max-md:w-full"
+            :aria-label="titleOf(item)"
           >
-            暂无封面
-          </div>
-          <div class="ml-20px flex-1 ft-14 leading-28px max-md:(ml-0 mt-12)">
-            <div class="ft-16 ft-wt-500">{{ titleOf(item) }}</div>
+            <CourseCover :src="item.coverUrl" lazy class="h-full w-full rounded-8px" />
+          </RouterLink>
+          <div class="min-w-0 flex-1 ft-14 leading-28px">
+            <div class="break-words ft-16 ft-wt-500">{{ titleOf(item) }}</div>
             <div class="ft-cl-des">收藏时间：{{ item.createTime || '--' }}</div>
           </div>
-          <div class="flex shrink-0 items-center max-md:(mt-12 flex-wrap gap-10px)">
-            <div class="w-90px">
-              <span class="bt bt-round" @click="goDetails(item)">查看课程</span>
-            </div>
-            <div class="ml-10px w-90px">
-              <span class="bt bt-grey bt-round" @click="cancelCollect(item)">取消收藏</span>
-            </div>
+          <div class="flex shrink-0 flex-wrap items-center gap-10px">
+            <RouterLink :to="courseLink(item)" class="bt bt-round w-90px!">查看课程</RouterLink>
+            <button
+              type="button"
+              class="bt-grey1 bt-round w-90px! border-none"
+              :disabled="sameId(cancellingId, item.id)"
+              @click="cancelCollect(item)"
+            >
+              取消收藏
+            </button>
           </div>
         </div>
 
@@ -189,3 +186,9 @@ const cancelCollectAction = async (item: CollectItem): Promise<void> => {
     </div>
   </div>
 </template>
+
+<style lang="scss" scoped>
+.collection-row + .collection-row {
+  border-top: 1px solid var(--color-background2);
+}
+</style>

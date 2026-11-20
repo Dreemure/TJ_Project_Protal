@@ -37,14 +37,12 @@ import type {
   SortOption,
 } from '@/pages/classSearch/types/courseSearch'
 import { useDataCacheStore } from '@/stores/dataCache'
-import { useUserStore } from '@/stores/user'
 
 import SearchKey from './components/SearchKey.vue'
 import SortBar from './components/SortBar.vue'
 
 const route = useRoute()
 const dataCache = useDataCacheStore()
-const userStore = useUserStore()
 
 /** 分类层级取值，用于收窄 URL 上的 type 参数 */
 const CATEGORY_TYPES: readonly CategoryQueryType[] = [
@@ -232,12 +230,6 @@ const clearSearchKey = (): void => {
 
 /** 筛选组件对应的事件 */
 const searchKey = (payload: SearchKeyPayload): void => {
-  // 老项目：未登录时点筛选会顺手清掉关键词缓存
-  if (!userStore.isLogin()) {
-    setIsShow(false)
-    dataCache.setSearchKey('')
-  }
-
   searchParams.value.categoryIdLv1 = undefined
   searchParams.value.categoryIdLv2 = undefined
   searchParams.value.categoryIdLv3 = undefined
@@ -315,8 +307,7 @@ onUnmounted(() => {
 <template>
   <div class="pb-40px">
     <div class="container py-30px max-md:py-16px">
-      <!-- 关键词与结果统计：未登录或没有关键词时不展示 -->
-      <div v-if="userStore.isLogin() && isShow && searchParams.keyword" class="mb-20px ft-14">
+      <div v-if="isShow && searchParams.keyword && !loading" class="mb-20px ft-14">
         <span
           class="marg-rt-20 inline-block rounded-14px border border-solid border-danger px-14px py-4px"
         >
