@@ -3,7 +3,7 @@ import { TOKEN_NAME } from '@/config/global'
 import { getUserStore } from '@/stores/user'
 import { getApiHost } from '../config/proxy'
 import { tryRefreshToken } from './refreshToken'
-import { applySignature, paramsSerializer } from './sign'
+import { applyDpopProof } from './sign'
 import { getToast, getConfirm } from './primevue-feedback'
 
 /**
@@ -54,16 +54,6 @@ const instance: AxiosInstance = axios.create({
   // 关掉 withCredentials 的话刷新接口拿不到 Cookie，token 一过期就只能重新登录。
   // 网关 CORS 已开 allow-credentials: true，允许携带凭据。
   withCredentials: true,
-
-  /**
-   * 查询串序列化交给签名模块。
-   *
-   * 为什么必须接管：DPoP 签名要对规范字符串里的 QUERY 段签名，而**签名用的查询串
-   * 必须与实际发出去的那一份逐字节一致**。axios 默认不排序，若签名用一套序列化、
-   * 发送用另一套，网关算出的规范字符串就与客户端不同 —— 表现为验签全部失败，
-   * 而且很难往「参数顺序」上想。这里让两者共用同一个函数，从根上消除不一致。
-   */
-  paramsSerializer,
 })
 
 // ========== 请求拦截器 ==========
@@ -74,8 +64,8 @@ instance.interceptors.request.use(
     if (TOKEN) {
       config.headers.set('authorization', TOKEN)
     }
-    // DPoP 签名：失败时内部已降级为「不带签名发出」，不会打断业务请求
-    await applySignature(config)
+    // DPoP 请求证明：失败时内部已降级为「不带 DPoP 头发出」，不会打断业务请求
+    await applyDpopProof(config)
     return config
   },
   (error: AxiosError) => Promise.reject(error),

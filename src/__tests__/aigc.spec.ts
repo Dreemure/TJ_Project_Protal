@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-vi.mock('@/utils/sign', () => ({ applySignature: vi.fn<() => Promise<void>>() }))
+vi.mock('@/utils/sign', () => ({ applyDpopProof: vi.fn<() => Promise<void>>() }))
 vi.mock('@/utils/refreshToken', () => ({ tryRefreshToken: vi.fn<() => Promise<boolean>>() }))
 import { parseEvents } from '@/api/aigc'
 describe('AI 事件流', () => {

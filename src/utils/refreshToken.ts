@@ -1,8 +1,9 @@
-import axios from 'axios'
+import axios, { AxiosHeaders } from 'axios'
 
 import { AUTH_API_PREFIX } from '@/api/prefix'
 import { TOKEN_NAME } from '@/config/global'
 import { getApiHost } from '../config/proxy'
+import { applyDpopProof } from './sign'
 
 const host = getApiHost()
 
@@ -40,11 +41,20 @@ async function performRefresh(generation: number): Promise<boolean> {
   if (generation !== sessionGeneration) return false
 
   try {
-    const { data } = await axios.post<RefreshTokenResponse>(
-      `${host}${AUTH_API_PREFIX}/v2/accounts/refresh`,
-      undefined,
-      { withCredentials: true, timeout: 5000 },
-    )
+    const refreshUrl = `${host}${AUTH_API_PREFIX}/v2/accounts/refresh`
+    const refreshHeaders = new AxiosHeaders()
+    // refresh 请求不带 ath：此时 access token 已过期或即将过期
+    await applyDpopProof({
+      method: 'POST',
+      baseURL: host,
+      url: refreshUrl,
+      headers: refreshHeaders,
+    })
+    const { data } = await axios.post<RefreshTokenResponse>(refreshUrl, undefined, {
+      withCredentials: true,
+      timeout: 5000,
+      headers: refreshHeaders,
+    })
     if (generation !== sessionGeneration) return false
     if (data?.code === 200 && data.data) {
       sessionStorage.setItem(TOKEN_NAME, data.data)
