@@ -12,6 +12,7 @@ import { useRouter } from 'vue-router'
 
 import type { CourseCardData } from '@/components/types'
 import CourseCover from '@/components/CourseCover.vue'
+import { sanitizeHtml } from '@/utils/sanitizeHtml'
 
 const props = withDefaults(
   defineProps<{
@@ -43,8 +44,9 @@ const scoreText = computed(() => {
   return score > 0 ? (score / 10).toFixed(1) : '暂无评价'
 })
 
-/** 课程名，搜索页带 <em> 高亮片段，用 v-html 渲染 */
+/** 课程名，搜索页带 <em> 高亮片段，用 v-html 渲染（已净化） */
 const courseName = computed(() => props.data?.name ?? '')
+const safeCourseName = computed(() => sanitizeHtml(courseName.value))
 
 /** 跳课程详情：老项目 /details?id=xxx，本项目是 /classDetails?id=xxx */
 const goDetails = (): void => {
@@ -66,7 +68,7 @@ const goDetails = (): void => {
       <!-- 搜索页课程名里的 <em> 高亮由后端片段提供，颜色统一成主题色 -->
       <div
         class="marg-bt-10 ft-14 leading-22px [&_em]:(not-italic text-main)"
-        v-html="courseName"
+        v-html="safeCourseName"
       />
 
       <div v-if="isDefault || isSearch" class="ft-cl-des">

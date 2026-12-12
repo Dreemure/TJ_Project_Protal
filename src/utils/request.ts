@@ -137,6 +137,23 @@ instance.interceptors.response.use(
       return refreshToken(err)
     }
 
+    // 限流：优先展示 Retry-After 的秒数
+    if (err.response?.status === 429) {
+      const raw = (err.response?.headers as Record<string, unknown> | undefined)?.['retry-after']
+      const seconds = Number(raw)
+      const toast = getToast()
+      toast?.add({
+        severity: 'warn',
+        summary: '操作过于频繁',
+        detail:
+          Number.isFinite(seconds) && seconds > 0
+            ? `请 ${Math.ceil(seconds)} 秒后再试`
+            : '请稍后再试',
+        life: 3000,
+      })
+      return Promise.reject(err)
+    }
+
     // 网络层错误也提示一下
     const toast = getToast()
     toast?.add({

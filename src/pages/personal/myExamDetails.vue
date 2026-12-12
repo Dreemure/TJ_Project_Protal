@@ -35,6 +35,7 @@ import iconRight from '@/assets/icon_right.png'
 import iconWrong from '@/assets/icon_wrong.png'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import { sanitizeHtml } from '@/utils/sanitizeHtml'
 import { useUserStore } from '@/stores/user'
 import { timeFormat, upperAlpha } from '@/utils/tool'
 
@@ -190,7 +191,7 @@ const answerChange = (type: unknown, val: unknown): string => {
                 class="mr-25px h-32px w-32px shrink-0"
               />
               <div class="ft-20 leading-32px">
-                {{ index + 1 }}. <span v-html="item.questionName" />
+                {{ index + 1 }}. <span v-html="sanitizeHtml(item.questionName)" />
               </div>
             </div>
 
@@ -198,7 +199,7 @@ const answerChange = (type: unknown, val: unknown): string => {
               <!-- options 是批阅快照（字符串数组），按下标生成 A/B/C/D，正文直接渲染 -->
               <li v-for="(opt, optIndex) in item.options ?? []" :key="optIndex" class="flex">
                 <span class="marg-rt-10 shrink-0">{{ upperAlpha(optIndex + 1) }}.</span>
-                <span v-html="opt" />
+                <span v-html="sanitizeHtml(opt)" />
               </li>
             </ul>
 
@@ -216,7 +217,7 @@ const answerChange = (type: unknown, val: unknown): string => {
               </div>
               <div v-if="item.analysis" class="flex">
                 <span class="shrink-0">答案解析：</span>
-                <span v-html="item.analysis" />
+                <span v-html="sanitizeHtml(item.analysis)" />
               </div>
             </div>
           </div>

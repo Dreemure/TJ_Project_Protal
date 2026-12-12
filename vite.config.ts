@@ -11,6 +11,30 @@ import UnoCSS from 'unocss/vite'
 
 import { seoFiles } from './scripts/vite-plugin-seo-files'
 
+// 生产构建注入 CSP：开发环境需要内联脚本与 HMR，不能带这份策略。
+// connect-src 里保留 http:/https: 是为了本地与生产共用；部署稳定后可收紧为具体 API 域名。
+const cspPlugin = {
+  name: 'inject-csp',
+  apply: 'build' as const,
+  transformIndexHtml(html: string) {
+    const policy = [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https: http:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; ')
+    return html.replace(
+      '<head>',
+      `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`,
+    )
+  },
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   staged: {
@@ -167,6 +191,7 @@ export default defineConfig({
     ],
   },
   plugins: lazyPlugins(() => [
+    cspPlugin,
     VueRouter({
       // 只把「页面」当路由。src/pages/**/components/ 下放的是页面级组件，
       // unplugin-vue-router 默认 exclude 为空，会把它们也生成成路由

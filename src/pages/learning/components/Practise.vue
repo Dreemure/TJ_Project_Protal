@@ -33,6 +33,7 @@ import { getSubject, postSubject } from '@/api/subject'
 import { unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
 import Empty from '@/components/Empty.vue'
+import { sanitizeHtml } from '@/utils/sanitizeHtml'
 import type {
   AnswerValue,
   ExamInfo,
@@ -277,7 +278,7 @@ onBeforeUnmount(() => {
           <div class="my-16px leading-24px">
             <p>{{ index + 1 }}. {{ subjectTypeWt(item.type) }}</p>
             <!-- 题干来自题库，可能带 HTML 片段（与老项目一致用 v-html） -->
-            <span v-html="item.name" />
+            <span v-html="sanitizeHtml(item.name)" />
           </div>
 
           <!-- 1 单选题；选项值用 1 起始的序号（后端判分口径），标签显示后端给的 key -->
@@ -290,7 +291,7 @@ onBeforeUnmount(() => {
               />
               <label :for="`q${item.id}-${ind}`" class="flex cursor-pointer items-center gap-6px">
                 <span>{{ it.key }}.</span>
-                <span v-html="it.content" />
+                <span v-html="sanitizeHtml(it.content)" />
               </label>
             </div>
           </div>
@@ -301,7 +302,7 @@ onBeforeUnmount(() => {
               <Checkbox v-model="item.answers" :value="ind + 1" :input-id="`q${item.id}-${ind}`" />
               <label :for="`q${item.id}-${ind}`" class="flex cursor-pointer items-center gap-6px">
                 <span>{{ it.key }}.</span>
-                <span v-html="it.content" />
+                <span v-html="sanitizeHtml(it.content)" />
               </label>
             </div>
           </div>
