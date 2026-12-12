@@ -86,7 +86,8 @@ const TAG_ATTRS: Record<string, Set<string>> = {
 
 const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i
-const DANGEROUS_STYLE = /expression\s*\(|url\s*\(|javascript:|vbscript:|behavior\s*:|-moz-binding|@import/i
+const DANGEROUS_STYLE =
+  /expression\s*\(|url\s*\(|javascript:|vbscript:|behavior\s*:|-moz-binding|@import/i
 
 function isSafeUrl(value: string, isImage: boolean): boolean {
   const url = value.trim()
@@ -117,8 +118,7 @@ function sanitizeElement(el: Element): void {
   const allowed = TAG_ATTRS[tag]
   for (const attr of Array.from(el.attributes)) {
     const name = attr.name.toLowerCase()
-    const keep =
-      !name.startsWith('on') && (GLOBAL_ATTRS.has(name) || (allowed?.has(name) ?? false))
+    const keep = !name.startsWith('on') && (GLOBAL_ATTRS.has(name) || (allowed?.has(name) ?? false))
 
     if (!keep) {
       el.removeAttribute(attr.name)
