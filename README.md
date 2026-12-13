@@ -44,7 +44,7 @@ pnpm dev            # 开发服务器，默认 http://localhost:5173
 
 ### 本地学习环境登录
 
-打开 [学生端登录页](http://localhost:8081/login)，选择「账号登录」，输入下表中的手机号和密码。
+打开 [学生端登录页](http://localhost:5173/login)（`pnpm dev` 默认端口；若端口被占用以终端输出为准），选择「账号登录」，输入下表中的手机号和密码。
 
 | 项目   | 默认值        |
 | ------ | ------------- |
@@ -55,6 +55,17 @@ pnpm dev            # 开发服务器，默认 http://localhost:5173
 通过 `deploy.ps1 -DemoAccounts` 或 `kubectl apply -k k8s/local-apps` 启用本机演示配置后，用户服务会在没有学员账号时创建这个账号。新账号也能用用户名 `jack` 登录，已有账号的用户名以数据库为准。
 
 ---
+
+## 环境变量
+
+只列变量名、默认值与用途，不包含任何真实密钥。
+
+| 变量            | 默认值                                                                                                                                                                       | 说明                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `VITE_SITE_URL` | `.env.example` 中为 `https://www.example.com`（示例值）；未配置时回退到运行时 `location.origin`                                                                              | 构建期站点根地址，生产必须显式配置   |
+| `VITE_API_HOST` | 按 `MODE` 取 `src/config/proxy.ts`：`local` 为 `http://localhost:10010`，`development` 为 `http://api.tianji.com`，`test`/`product` 为 `https://tjxt-user-t.itheima.net/api` | 构建期覆盖网关地址，末尾斜杠会被去掉 |
+
+> 本项目没有 `.env` 入库；需要覆盖时复制 `.env.example` 为 `.env.local`，不要提交。
 
 ## 常用命令
 
@@ -170,4 +181,12 @@ e2e/                    # Playwright 端到端测试
 
 ## 许可
 
-本项目仅用于学习与技术研究，复刻自黑马程序员「天机学堂」课程项目。
+本项目采用 [MIT License](LICENSE) 开源。
+
+Copyright (c) 2026 TJ Project contributors
+
+本项目最初用于学习与技术研究，部分业务场景复刻自黑马程序员「天机学堂」课程项目；第三方依赖、课程素材与商标仍归各自权利人所有。
+
+## 安全
+
+漏洞报告方式与支持版本见 [SECURITY.md](SECURITY.md)。
