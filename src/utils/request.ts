@@ -5,6 +5,7 @@ import { getApiHost } from '../config/proxy'
 import { tryRefreshToken } from './refreshToken'
 import { applyDpopProof } from './sign'
 import { getToast, getConfirm } from './primevue-feedback'
+import { reportError } from './report-error'
 
 /**
  * 跳转登录页。
@@ -75,12 +76,18 @@ instance.interceptors.request.use(
 async function refreshToken(err: AxiosError): Promise<unknown> {
   const config = err.config as SessionRequestConfig | undefined
   if (config && !config.sessionRetried && (await tryRefreshToken())) {
-    getUserStore().setToken(sessionStorage.getItem(TOKEN_NAME) ?? '')
+    // tryRefreshToken 内部已经把新 token 广播给其它标签页，这里只静默落本地
+    getUserStore().setToken(sessionStorage.getItem(TOKEN_NAME) ?? '', { broadcast: false })
     config.sessionRetried = true
     return instance(config)
   }
 
-  if (isLogin) alertLoginMessage()
+  // 走到这里说明 refresh 也失败了：这是真实的会话失效（而不是一次可静默续期的 401），
+  // 上报一次再弹登录框。后续请求的 401 会因 isLogin=false 不再重复上报。
+  if (isLogin) {
+    if (shouldReportError(err)) reportError(err)
+    alertLoginMessage()
+  }
   return Promise.reject(err)
 }
 
@@ -105,6 +112,22 @@ function alertLoginMessage(): void {
 }
 
 // ========== 响应拦截器 ==========
+/**
+ * 判断接口错误是否需要上报。
+ *
+ * <p>取消的请求（路由切换、重复提交）是预期行为，上报只会制造噪音；
+ * 上报接口自身（`/client-errors`）失败更不能再报，否则会递归。</p>
+ *
+ * @param err axios 错误
+ * @returns 需要上报时返回 true
+ */
+function shouldReportError(err: AxiosError): boolean {
+  if (axios.isCancel(err) || err.code === 'ERR_CANCELED') {
+    return false
+  }
+  return !err.config?.url?.includes('/client-errors')
+}
+
 instance.interceptors.response.use(
   async (response) => {
     const { code, msg } = response.data
@@ -128,6 +151,10 @@ instance.interceptors.response.use(
         detail: msg ?? `错误码：${code}`,
         life: 3000,
       })
+      // 非 401 的业务错误上报到 tj-auth；401 是登录态问题，属于预期内，不报
+      if (code !== 401) {
+        reportError(msg ?? `错误码：${code}`)
+      }
     }
 
     return response.data
@@ -135,6 +162,13 @@ instance.interceptors.response.use(
   async (err: AxiosError) => {
     if (err.response?.status === 401 && isLogin) {
       return refreshToken(err)
+    }
+
+    // 非 401 的接口错误（含 429/网络错误）上报；取消的请求和上报接口自身除外。
+    // 401 已在 refreshToken() 里按「刷新失败」上报一次，这里跳过，避免会话失效后
+    // 每个并发请求都各报一条。
+    if (err.response?.status !== 401 && shouldReportError(err)) {
+      reportError(err)
     }
 
     // 限流：优先展示 Retry-After 的秒数

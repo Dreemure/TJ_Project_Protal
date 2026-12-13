@@ -1,12 +1,21 @@
 # 测试
 
 ```bash
-pnpm test:unit          # Vitest（vp test）—— 34 个用例 / 8 个文件
 pnpm test:unit -- --run # CI 里用的形式：不依赖 vitest 自动判断，确保不进 watch 模式
-pnpm test:e2e           # Playwright 端到端冒烟
+pnpm test:e2e           # Playwright：本机已装浏览器时跑全部 project（chromium/firefox/webkit）
+pnpm test:e2e e2e/smoke.spec.ts --project=chromium  # 只跑冒烟，CI 用的就是这条
 ```
 
-当前 CI 暂停自动运行 E2E。端到端用例需要已经部署的 API、Nacos 和 AI 页面初始化链路，当前仓库没有可访问的联调环境。测试文件和本地命令仍然保留，部署环境可用后再恢复 `.github/workflows/ci.yaml` 中的 `e2e` job。
+E2E **不依赖真实后端**：`e2e/smoke.spec.ts`、`assistant.spec.ts`、`portal-enhancements.spec.ts`
+都用 Playwright 的 `page.route` 拦截接口、返回固定数据，页面、静态资源与 HMR 仍然走本地 dev server。
+只有 `vue.spec.ts` 需要真实数据（它只断言站点能起来、路由能解析），其余用例在断网环境也能跑。
+
+CI 的 `e2e` job 在 push / pull_request 时都会跑（`--project=chromium`，`workers=1`），
+不再需要手动触发。本地第一次跑之前装一次浏览器：
+
+```bash
+pnpm exec playwright install chromium
+```
 
 ---
 
@@ -21,6 +30,7 @@ pnpm test:e2e           # Playwright 端到端冒烟
 | `unoClasses.spec.ts`   | **UnoCSS 类名有效性**（见 §2）                                                                |
 | `layouts.spec.ts`      | 全局布局渲染出 Header 与 Footer                                                               |
 | `vueHooksPlus.spec.ts` | `useRequest` / `useBoolean` 等在本项目里的约定用法                                            |
+| `session-sync.spec.ts` | 多标签页会话同步：BroadcastChannel 主通道、storage 降级、脏数据/旧版本忽略、dispose 清理      |
 | `App.spec.ts`          | 应用外壳                                                                                      |
 
 ### 测试环境垫片
@@ -56,20 +66,37 @@ review 时几乎不可能发现。
 
 ## 3. 端到端测试（`e2e/`）
 
-只有 `vue.spec.ts`，两条用例：
+| 文件                          | 用例数 | 覆盖什么                                                                   |
+| :---------------------------- | :----- | :------------------------------------------------------------------------- |
+| `vue.spec.ts`                 | 2      | 站点能起来、路由能解析（唯一需要真实数据的用例）                           |
+| `smoke.spec.ts`               | 5      | 登录、搜索、课程详情加购/立即购买、AI 助手入口与流式回复、多标签页会话同步 |
+| `assistant.spec.ts`           | 3      | 学习助手回复/课程/订单确认入口、未启用态、访客登录回跳                     |
+| `portal-enhancements.spec.ts` | 12     | 无限加载、分页失败重试、轮播、骨架屏、响应式、GSAP 资源清理                |
 
-1. 首页能打开并渲染出应用外壳（`#app` 可见 + 标题包含「天机学堂」）；
-2. 未知路径落到 404 页而不是白屏。
+### 接口全部 mock，不依赖后端
 
-### 为什么只断言"站点活着"
+冒烟与增强用例统一用 `page.route('**/*')`：页面、静态资源、HMR 走本地 dev server，
+命中 `/auth`、`/course`、`/search`、`/trade`、`/learning`、`/user`、`/aigc` 等 API 前缀的请求
+直接 `fulfill` 固定数据（含 CORS 头），不访问真实网关。好处是：
 
-**e2e 跑在 CI 里，没有后端、没有 Nacos。** 任何"列表里有 N 条数据"的断言都会假红。
-真正该由 e2e 守住的是构建产物这一层：**产物能起来、路由能解析、SEO 标题能写上**。
-业务数据的正确性交给单测与联调。
+- CI / 断网都能跑，不会因为 Nacos、支付、AI 初始化链路没起来而假红；
+- 加购、下单只验证**入口和请求参数**，不进入真实支付；
+- 登录态用 `sessionStorage.token` 注入，不需要真的走短信/账号校验。
 
-> 这段边界是踩出来的：这段测试原本是 `create-vue` 脚手架自带的
-> 「断言 `h1` 的文字是 `You did it!`」—— 那个欢迎页本项目根本没有，
-> **只要跑就一定失败**，所以之前 CI 一直没敢接 e2e。
+`vue.spec.ts` 是例外：它不需要业务数据，但会真的打开首页，因此 dev server 必须能起。
+
+### 常用命令
+
+```bash
+pnpm exec playwright install chromium   # 首次运行装浏览器
+pnpm test:e2e                            # 全部文件、全部 project（需装全三个浏览器）
+pnpm test:e2e --project=chromium         # 只跑 chromium（CI 用的就是这条）
+pnpm test:e2e e2e/smoke.spec.ts --project=chromium  # 只跑冒烟
+pnpm test:e2e --list                     # 列出用例，不执行
+```
+
+CI 的 `e2e` job 在 push / pull_request 时自动运行（chromium、`workers=1`、失败重试 2 次），
+失败时上传 `playwright-report`。本地调试想看有头浏览器，把 `--headed` 加在命令后面即可。
 
 ### 运行环境由 `CI` 环境变量切换
 

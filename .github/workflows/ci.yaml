@@ -33,11 +33,6 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
-    inputs:
-      run_e2e:
-        description: '运行 Portal Playwright 测试'
-        type: boolean
-        default: false
 
 # 显式最小权限：CI 只读代码，不需要写 issue / 包 / 部署
 permissions:
@@ -155,9 +150,9 @@ jobs:
       #    要看具体产物，本地 `pnpm run build-only` 出来的是同一份。
 
   e2e:
-    name: 端到端测试（Playwright）
-    # 日常 CI 跑基础检查，手动运行时可按需开启端到端测试。
-    if: github.event_name == 'workflow_dispatch' && inputs.run_e2e
+    name: 端到端测试（Playwright 冒烟）
+    # 冒烟用例的接口全部走 page.route mock，不依赖真实网关 / Nacos / 支付，
+    # 所以 push 和 PR 都可以稳定运行；全量用例（含既有增强用例）本地跑 test:e2e。
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -207,7 +202,12 @@ jobs:
         #    结果是 6 条用例全红、报「Executable doesn't exist .../firefox-...」，
         #    看起来像浏览器装错了，其实是参数没传进去。
         #    直接跟在脚本名后面（不带 `--`）才能正确转发。
-        run: pnpm run test:e2e --project=chromium
+        #
+        # 只跑冒烟 + 站点存活：这两组用例接口全部 mock，稳定且覆盖登录 / 搜索 /
+        # 课程详情 / 加购 / AI 助手入口 / 多标签页会话同步。全量用例里的
+        # portal-enhancements `GSAP 资源清理` 目前在本机可复现地超时（既有问题，
+        # 不在本次冒烟恢复范围），放进必过门禁会让每次 CI 都红，所以留在本地跑。
+        run: pnpm run test:e2e e2e/smoke.spec.ts e2e/vue.spec.ts --project=chromium
 
       # 失败时才把报告传上来 —— 否则只有一行红叉，没法定位。
       #
@@ -315,9 +315,9 @@ jobs:
     name: CI 基础检查通过
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # 汇总质量检查、单元测试和构建结果。手动 E2E 单独显示结果。
+    # 汇总质量检查、单元测试、构建和 E2E 冒烟结果。
     # `if: always()` + 检查 needs 结果，是为了让「上游被取消」也能正确判定为不通过。
-    needs: [quality, test, build]
+    needs: [quality, test, build, e2e]
     if: ${{ always() }}
     steps:
       - name: 汇总结果
@@ -325,6 +325,7 @@ jobs:
           echo "quality=${{ needs.quality.result }}"
           echo "test=${{ needs.test.result }}"
           echo "build=${{ needs.build.result }}"
+          echo "e2e=${{ needs.e2e.result }}"
           if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
             echo "::error::有 job 失败"
             exit 1

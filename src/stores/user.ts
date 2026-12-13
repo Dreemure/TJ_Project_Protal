@@ -1,6 +1,7 @@
 import { TOKEN_NAME } from '@/config/global'
 import type { UserInfo as ApiUserInfo } from '@/api/user'
 import { invalidateTokenRefresh, tryRefreshToken } from '@/utils/refreshToken'
+import { broadcastLogout, broadcastToken } from '@/utils/session-sync'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
@@ -30,11 +31,23 @@ export const useUserStore = defineStore(
       JSON.parse(sessionStorage.getItem('userInfo') || 'null') || createInitUserInfo(),
     )
 
-    // 记录用户 token
-    const setToken = (newToken: string) => {
+    /**
+     * 记录用户 token。
+     *
+     * @param newToken 新 token；空串表示清除
+     * @param options.broadcast 是否广播给其它标签页。
+     *        **收到远端事件后的回写必须传 false**，否则会 A → B → A 无限转发。
+     */
+    const setToken = (newToken: string, options: { broadcast?: boolean } = {}) => {
+      const { broadcast = true } = options
       token.value = newToken
       if (newToken) sessionStorage.setItem(TOKEN_NAME, newToken)
       else sessionStorage.removeItem(TOKEN_NAME)
+
+      if (!broadcast) return
+      // 主动登录 / 主动清空 token 才广播；远端回写走 applyRemote*
+      if (newToken) broadcastToken(newToken)
+      else broadcastLogout()
     }
 
     // 记录登录时获取的用户信息
@@ -45,11 +58,12 @@ export const useUserStore = defineStore(
     // 退出登录
     const logout = () => {
       invalidateTokenRefresh()
-      setToken('')
+      setToken('', { broadcast: false })
       userInfo.value = createInitUserInfo()
+      broadcastLogout()
     }
 
-    // 只清 token
+    // 只清 token（保留用户信息由调用方决定；这里同样通知其它标签页）
     const removeToken = () => {
       invalidateTokenRefresh()
       setToken('')
@@ -62,8 +76,27 @@ export const useUserStore = defineStore(
     const ensureLogin = async (): Promise<boolean> => {
       if (isLogin()) return true
       if (!(await tryRefreshToken())) return false
-      setToken(sessionStorage.getItem(TOKEN_NAME) ?? '')
+      // 刷新成功时 refreshToken 已经广播过新 token，这里只静默落本地，避免重复广播
+      applyRemoteToken(sessionStorage.getItem(TOKEN_NAME) ?? '')
       return isLogin()
+    }
+
+    /**
+     * 应用其它标签页广播来的新 token（静默，不再向外广播）。
+     *
+     * @param newToken 新 token
+     */
+    const applyRemoteToken = (newToken: string) => {
+      setToken(newToken, { broadcast: false })
+    }
+
+    /**
+     * 应用其它标签页广播来的退出登录（静默清理本地会话）。
+     */
+    const applyRemoteLogout = () => {
+      invalidateTokenRefresh()
+      setToken('', { broadcast: false })
+      userInfo.value = createInitUserInfo()
     }
 
     return {
@@ -78,6 +111,8 @@ export const useUserStore = defineStore(
       removeToken,
       isLogin,
       ensureLogin,
+      applyRemoteToken,
+      applyRemoteLogout,
     }
   },
   {

@@ -8,6 +8,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import { useLanguageStore } from './stores/language'
+import { useUserStore } from './stores/user'
 
 import Aura from '@primeuix/themes/aura'
 import PrimeVue from 'primevue/config'
@@ -24,7 +25,9 @@ import './assets/iconfont/iconfont.css'
 import 'dayjs/locale/en'
 import 'dayjs/locale/zh-cn'
 import { getPrimeVueLocale, i18n, onLocaleChange } from './locales'
-import { setFeedbackServices } from './utils/primevue-feedback'
+import { getToast, setFeedbackServices } from './utils/primevue-feedback'
+import { reportError } from './utils/report-error'
+import { initSessionSync } from './utils/session-sync'
 // 路由守卫（顶部进度条 + 登录页退出逻辑），必须在 router 之后引入
 import './permission'
 
@@ -96,5 +99,74 @@ app.use(i18n)
 
 const langStore = useLanguageStore()
 void langStore.initFrom(langStore.language)
+
+/**
+ * 多标签页会话同步。
+ *
+ * <p>token 存在 sessionStorage（每个标签页一份），refresh token 是共享 Cookie。
+ * 一个标签页登录、刷新 token 或退出后，其它标签页必须跟着更新，否则会拿着
+ * 旧 token 一直 401，甚至拿已轮换的 refresh Cookie 去刷新。</p>
+ *
+ * <p>收到事件后的写回**不能再次广播**（`applyRemote*` 内部已处理），
+ * 否则 A → B → A 会无限转发。详见 `utils/session-sync.ts`。</p>
+ */
+const userStore = useUserStore()
+
+initSessionSync({
+  onLogout: () => {
+    userStore.applyRemoteLogout()
+    getToast()?.add({
+      severity: 'info',
+      summary: '登录状态已更新',
+      detail: '账号已在其他标签页退出登录',
+      life: 3000,
+    })
+    const current = router.currentRoute.value
+    if (current.path !== '/login') {
+      void router.replace({
+        path: '/login',
+        query: current.fullPath !== '/' ? { redirect: current.fullPath } : {},
+      })
+    }
+  },
+  onToken: (token) => {
+    userStore.applyRemoteToken(token)
+  },
+})
+
+/**
+ * 全局错误上报。
+ *
+ * <p>四个入口覆盖前端能"悄悄出错"的主要路径：</p>
+ * <ol>
+ *   <li>{@code window.onerror}：同步运行时错误；</li>
+ *   <li>{@code window.onunhandledrejection}：没人 catch 的 Promise（接口错误最常见）；</li>
+ *   <li>{@code app.config.errorHandler}：Vue 组件渲染 / 生命周期 / watcher 里的异常；</li>
+ *   <li>{@code router.onError}：路由懒加载 chunk 失败、导航守卫抛错。</li>
+ * </ol>
+ *
+ * <p>同一 message 1 分钟内只报一次、整体最多 5 条/分钟，且只报 message/stack/url，
+ * 详见 `utils/report-error.ts`。这里仍保留 console 输出，方便本地开发直接看到。</p>
+ */
+window.onerror = (message, _source, _lineno, _colno, error) => {
+  reportError(error ?? message)
+}
+
+router.onError((error, to) => {
+  console.error('[router]', error)
+  // 导航失败时 window.location 往往还停留在旧页面，用目标路由作为 url 更有排查价值
+  reportError(error, {
+    url: to?.fullPath ? `${window.location.origin}${to.fullPath}` : undefined,
+  })
+})
+
+window.onunhandledrejection = (event) => {
+  reportError(event.reason)
+}
+
+app.config.errorHandler = (error, _instance, info) => {
+  console.error(`[vue] ${info}`, error)
+  reportError(error)
+}
 
 app.mount('#app')
