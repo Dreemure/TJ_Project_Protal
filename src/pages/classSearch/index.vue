@@ -24,6 +24,7 @@ import pageAct from '@/assets/page_act.png'
 import pageActNor from '@/assets/page_act_nor.png'
 import ClassCards from '@/components/ClassCards.vue'
 import Empty from '@/components/Empty.vue'
+import SkeletonCourseGrid from '@/components/SkeletonCourseGrid.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import type {
   CategoryQueryType,
@@ -359,17 +360,7 @@ onUnmounted(() => {
         </div>
 
         <!-- 搜索课程列表 -->
-        <div
-          v-if="loading"
-          class="grid grid-cols-4 gap-20px max-md:(grid-cols-2 gap-12px) max-sm:grid-cols-1"
-        >
-          <div
-            v-for="n in 4"
-            :key="n"
-            class="h-250px animate-pulse rounded-8px bg-surface-2"
-            :class="n > 2 ? 'max-md:hidden' : ''"
-          />
-        </div>
+        <SkeletonCourseGrid v-if="loading" :count="8" />
 
         <!-- ClassCards 自带 w-23%，栅格里用 !important 让它铺满单元格 -->
         <div

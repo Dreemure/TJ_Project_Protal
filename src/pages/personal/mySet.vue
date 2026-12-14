@@ -583,7 +583,7 @@ const updateUserInfoHandle = async (): Promise<void> => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .security-setting-row {
   display: flex;
   flex-wrap: wrap;

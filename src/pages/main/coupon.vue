@@ -17,6 +17,7 @@ import { unwrapData } from '@/api/types'
 import couponBg from '@/assets/bg_yhq1.png'
 import Breadcrumb from '@/components/Breadcrumb.vue'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useI18n } from '@/locales'
 import type { CouponItem } from '@/pages/main/types/coupon'
@@ -189,13 +190,7 @@ const goSearch = (): void => {
     <div class="container">
       <div class="bg-white p-50px pb-20px max-md:(p-12px pb-4px)">
         <!-- 加载中 -->
-        <div v-if="loading" class="flex flex-wrap justify-between">
-          <div
-            v-for="n in 2"
-            :key="n"
-            class="mb-30px h-150px w-full animate-pulse rounded-8px bg-surface-2 md:w-[calc(50%-20px)]"
-          />
-        </div>
+        <SkeletonList v-if="loading" variant="card" :count="4" />
 
         <Empty v-else-if="couponData.length === 0" :desc="t('main.emptyCoupon')" />
 

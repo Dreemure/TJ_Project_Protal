@@ -34,6 +34,7 @@ import { unwrapData } from '@/api/types'
 import type { ApiResponse, Id } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { amountConversion } from '@/utils/tool'
 import { getToast } from '@/utils/primevue-feedback'
 
@@ -198,11 +199,8 @@ const refundApplyReq = (): void => {
 
 <template>
   <div id="personal_MyOrderDetails">
-    <div
-      v-if="loading"
-      class="mb-20px rounded-8px bg-white px-30px py-40px text-center ft-14 text-ink-3 max-md:px-15px"
-    >
-      数据加载中…
+    <div v-if="loading" class="mb-20px rounded-8px bg-white px-30px py-20px max-md:px-15px">
+      <SkeletonList variant="detail" :count="2" />
     </div>
 
     <template v-else>

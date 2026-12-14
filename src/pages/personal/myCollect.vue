@@ -28,6 +28,7 @@ import type { Id, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import CourseCover from '@/components/CourseCover.vue'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { getConfirm, getToast } from '@/utils/primevue-feedback'
 
 import CardsTitle from './components/CardsTitle.vue'
@@ -136,7 +137,7 @@ const cancelCollectAction = async (item: CollectItem): Promise<void> => {
     <div class="mb-20px rounded-8px bg-white px-30px pt-20px pb-30px max-md:(px-15px pb-20px)">
       <CardsTitle class="marg-bt-20" title="我的收藏" />
 
-      <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
+      <SkeletonList v-if="loading" variant="card" :count="4" />
       <div v-else-if="list.length === 0" class="py-40px">
         <Empty desc="还没有收藏任何课程" />
       </div>

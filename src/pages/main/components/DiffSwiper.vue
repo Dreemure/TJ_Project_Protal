@@ -725,7 +725,7 @@ watch(
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 /**
  * 前缘投影：贴在每张图的**左边缘**。
  *

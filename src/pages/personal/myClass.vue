@@ -27,6 +27,7 @@ import { unwrapData } from '@/api/types'
 import type { ApiResponse, Id } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { getToast } from '@/utils/primevue-feedback'
 
 import CardsTitle from './components/CardsTitle.vue'
@@ -192,11 +193,8 @@ const createPlan = async (): Promise<void> => {
 <template>
   <div id="personal_MyClass">
     <!-- 首次加载占位：后端不可用时 onError 会把数据降级成空值，最终走各区块的 Empty -->
-    <div
-      v-if="loading"
-      class="rounded-8px bg-white px-30px py-40px text-center ft-14 text-ink-3 max-md:px-15px"
-    >
-      数据加载中…
+    <div v-if="loading" class="rounded-8px bg-white px-30px py-20px max-md:px-15px">
+      <SkeletonList variant="detail" :count="2" />
     </div>
 
     <template v-else>

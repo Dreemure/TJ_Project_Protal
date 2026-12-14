@@ -34,6 +34,7 @@ import { sameId, unwrapData } from '@/api/types'
 import type { Id, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { amountConversion } from '@/utils/tool'
 import { getConfirm, getToast } from '@/utils/primevue-feedback'
 
@@ -301,7 +302,7 @@ const goPayment = (item: OrderRow): void => {
       <CardsTitle class="marg-bt-20" title="我的订单" />
       <TableSwitch :data="tableBar" @change-table="changeTable" />
 
-      <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
+      <SkeletonList v-if="loading" variant="row" :count="4" />
       <div v-else-if="orderListData.length === 0" class="py-40px"><Empty desc="暂无订单" /></div>
 
       <template v-else>
@@ -499,7 +500,7 @@ const goPayment = (item: OrderRow): void => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .order-evaluation-textarea {
   display: block;
   box-sizing: border-box;

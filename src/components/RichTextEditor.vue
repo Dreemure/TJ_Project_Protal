@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .rich-text-editor {
   width: 100%;
   border-radius: 6px;

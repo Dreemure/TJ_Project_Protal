@@ -28,7 +28,7 @@ function priceOf(course: CourseVO): string {
   </section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .related-courses li + li {
   border-block-start: 1px solid var(--color-background2);
 }

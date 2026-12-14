@@ -15,7 +15,7 @@
  *      —— 「系统通知」的 type 就是 0，所以「全部」标签的 id 用 `ALL_TAB_ID`（-1），不能用 0；
  *   2. 未读数归 `getUnreadCount()` 管，不再从当前页列表里数（分页后那样数出来的只是本页未读）；
  *   3. `MessageVO` 没有老占位数据里的 `link` 字段：跳转落点由后端 `bizType` / `bizId`
- *      两个字段决定（QA / COURSE，映射见 `BIZ_ROUTE`；`NOTE` 依然不在这里映射，原因见那里），
+ *      两个字段决定（QA / COURSE / LEARNING / EXAM / ORDER，映射见 `BIZ_ROUTE`；`NOTE` 依然不在这里映射，原因见那里），
  *      字段缺失或不认识的类型时，点击的语义就只是「标记已读」，不做无目标的跳转。
  */
 import Paginator from 'primevue/paginator'
@@ -31,6 +31,7 @@ import { unwrapData } from '@/api/types'
 import type { PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { getToast } from '@/utils/primevue-feedback'
 
 import CardsTitle from './components/CardsTitle.vue'
@@ -131,12 +132,13 @@ const TYPE_CLASS: Record<MessageType, string> = {
  * 业务类型 → 跳转落点。
  *
  * 取值来自后端 `user_inbox.biz_type`（`UserInboxDTO#bizType`），与后端 SDK 的
- * `InboxJumpType` 是一份契约（`QA` / `COURSE` / `LEARNING` / `EXAM`），落点与各页面的 query 契约对齐：
+ * `InboxJumpType` 是一份契约（`QA` / `COURSE` / `LEARNING` / `EXAM` / `ORDER`），落点与各页面的 query 契约对齐：
  *   - `QA`       → `/ask/askDetails?id=<问题id>`（askDetails.vue 读 `query.id` 当问题 id）；
  *   - `COURSE`   → `/classDetails?id=<课程id>`（classDetails/index.vue 读 `query.id` 当课程 id）；
  *   - `LEARNING` → `/learning?id=<课程id>&sectionId=<小节id>`（learning/index.vue 读 `query.id`
  *                  当课程 id、`query.sectionId` 当小节；小节为空时它回退到"最近学习的小节"）；
- *   - `EXAM`     → `/personal/myExamDetails?id=<考试记录id>`（主观题人工批阅完成通知落点）。
+ *   - `EXAM`     → `/personal/myExamDetails?id=<考试记录id>`（主观题人工批阅完成通知落点）；
+ *   - `ORDER`    → `/personal/myOrderDetails?id=<订单id>`（订单支付成功、退款审批与退款到账通知落点）。
  *
  * ⚠️ **`NOTE` 依然不映射，而且不需要前端补这条映射**：笔记没有独立路由，而 `/learning?id=`
  *    读的是**课程 id** —— 笔记通知自带的 id 是笔记 id，直接映射 NOTE 就会落到「另一个课程」，
@@ -153,6 +155,7 @@ const BIZ_ROUTE: Record<string, string> = {
   COURSE: '/classDetails',
   LEARNING: '/learning',
   EXAM: '/personal/myExamDetails',
+  ORDER: '/personal/myOrderDetails',
 }
 
 /**
@@ -248,7 +251,7 @@ const markAllRead = async (): Promise<void> => {
         </label>
       </div>
 
-      <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
+      <SkeletonList v-if="loading" variant="row" :count="5" />
       <div v-else-if="messageList.length === 0" class="py-40px">
         <Empty desc="暂无消息" />
       </div>

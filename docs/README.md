@@ -7,7 +7,8 @@
 | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ | :------------------------- |
 | [development-conventions.md](development-conventions.md)   | 开发规范：代码风格、目录与命名、UnoCSS 与色板、接口调用约定、id 精度、vue-hooks-plus 的使用边界                           | **动手写代码前**必读       |
 | [project-structure.md](project-structure.md)               | 目录结构逐层说明：每个目录放什么、不放什么，以及 `src/api` / `src/pages/<页面>` 的组织方式                                | 找不到文件该放哪时         |
-| [mobile-adaptation.md](mobile-adaptation.md)               | 移动端适配：三档断点、栅格降级写法、容器与 px→rem、Header 折叠、易错点                                                    | 改布局 / 加新页面时        |
+| [mobile-adaptation.md](mobile-adaptation.md)               | 移动端适配与窄屏缩放：四档视口、F12 等比例缩放原理、栅格降级、px→rem、Header 折叠、易错点                                 | 改布局 / 加新页面时        |
+| [skeleton-screens.md](skeleton-screens.md)                 | 骨架屏规范：PrimeVue Skeleton 公共组件（栅格/列表/卡片/详情）、零 CLS 对齐原则与全站页面覆盖清单                          | 新建异步页面 / 调加载态时  |
 | [seo.md](seo.md)                                           | SEO：站点级与页面级配置、索引策略三分类、结构化数据、构建期产物、`VITE_SITE_URL`                                          | 新增页面 / 改标题描述时    |
 | [i18n.md](i18n.md)                                         | 多语言：目录职责、三条铁律、切换语言同步了哪些东西、**怎么加文案 / 怎么加一门语言**                                       | 写文案或改语言逻辑时       |
 | [testing.md](testing.md)                                   | 测试：单测覆盖了什么、UnoCSS 类名校验的原理、e2e 的边界（为什么不断言业务数据）                                           | 加测试 / 排查测试失败时    |

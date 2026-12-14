@@ -205,7 +205,7 @@ const submit = async (): Promise<void> => {
   </article>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .evaluation-thread + .evaluation-thread {
   border-top: 1px solid var(--color-background2);
   padding-top: 18px;

@@ -197,7 +197,7 @@ const submit = async (): Promise<void> => {
   </section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .evaluation-editor {
   grid-template-columns: minmax(0, 1fr);
 }

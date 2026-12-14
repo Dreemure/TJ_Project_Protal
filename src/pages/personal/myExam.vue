@@ -26,6 +26,7 @@ import { unwrapData } from '@/api/types'
 import type { PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 
 import CardsTitle from './components/CardsTitle.vue'
 import ExamTable from './components/ExamTable.vue'
@@ -76,7 +77,7 @@ const onPage = (event: PageState): void => {
     <div class="mb-20px rounded-8px bg-white px-30px pt-20px pb-30px max-md:(px-15px pb-20px)">
       <CardsTitle class="marg-bt-20" title="我的考试" />
 
-      <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
+      <SkeletonList v-if="loading" variant="row" :count="5" />
       <div v-else-if="examList.length === 0" class="py-40px">
         <Empty desc="还没有考试记录" />
       </div>

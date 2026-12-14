@@ -71,9 +71,30 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  font-size: 100%;
 }
 
-html,
+/*
+ * 桌面窄屏等比例缩放（例如 F12 打开侧边控制台，视口落入 768px ~ 1219px 区间）：
+ * 本项目经 postcss-pxtorem（rootValue=16）把 SCSS 与 UnoCSS 的 px 统一编译为 rem，
+ * 且媒体查询里的 px 不参与转换。因此在 [768px, 1220px) 区间按 1220px 设计宽线性缩放根字号
+ * （16 / 1220 = 1.311475vw，下限 clamp 到 0.65625rem ≈ 10.5px 保证可读），
+ * 页面头部、栅格、卡片与字号同步等比缩小；一旦视口继续收窄到 < 768px，
+ * 根字号自动回到 100%（16px）并切换到移动端布局（汉堡抽屉、单/双列栅格、卡片列表）。
+ */
+@media (min-width: 768px) and (max-width: 1219.98px) {
+  html {
+    font-size: clamp(0.65625rem, 1.311475vw, 1rem);
+  }
+}
+
+/* 超窄手机屏（< 375px，如 320px 机型）轻微等比收口，防止卡片与按钮溢出 */
+@media (max-width: 374.98px) {
+  html {
+    font-size: clamp(0.875rem, 4.266667vw, 1rem);
+  }
+}
+
 body {
   font-family:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue',
@@ -82,6 +103,8 @@ body {
   line-height: 1.5;
   color: var(--color-font1);
   background-color: var(--color-background1);
+  /* 用 clip 而非 hidden，避免破坏 sticky Header */
+  overflow-x: clip;
   /* 老项目这里写死 min-width: 1220px 导致移动端必须横向滚动，已移除 */
   margin: 0;
   padding: 0;
@@ -155,14 +178,16 @@ button,
 
 @media (min-width: 768px) {
   .container {
-    padding-left: 24px;
-    padding-right: 24px;
+    max-width: 1200px;
+    padding-left: 20px;
+    padding-right: 20px;
   }
 }
 
 @media (min-width: 1220px) {
   .container {
     width: 1200px;
+    max-width: 1200px;
     padding-left: 0;
     padding-right: 0;
   }

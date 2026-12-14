@@ -583,7 +583,7 @@ defineExpose({ setKeyword, focus })
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 /* 面板展开 / 收起：轻微下移 + 淡入 */
 .search-panel-enter-active,
 .search-panel-leave-active {

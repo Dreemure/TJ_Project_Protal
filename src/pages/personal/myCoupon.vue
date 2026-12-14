@@ -29,6 +29,7 @@ import type { ApiResponse, PageDTO } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import CouponCards from '@/components/CouponCards.vue'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { getToast } from '@/utils/primevue-feedback'
 
 import CardsTitle from './components/CardsTitle.vue'
@@ -145,7 +146,7 @@ const exchangeCouponHandle = (): void => {
       <TableSwitch :data="tableBar" @change-table="changeTable" />
 
       <div class="pt-40px max-md:pd-tp-20">
-        <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
+        <SkeletonList v-if="loading" variant="card" :count="4" />
         <div v-else-if="myCoupon.length === 0" class="py-40px"><Empty desc="暂无优惠券" /></div>
         <CouponCards v-else :data="myCoupon" :type="actId" />
       </div>

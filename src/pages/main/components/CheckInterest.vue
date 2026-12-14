@@ -52,7 +52,7 @@ const toggle = (id: Id): void => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .interest-chip {
   min-height: 34px;
   padding: 4px 14px;

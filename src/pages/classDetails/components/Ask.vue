@@ -18,7 +18,7 @@ defineProps<{ data: FaqItem[] }>()
   </section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .course-question + .course-question {
   border-block-start: 1px solid var(--color-background2);
 }

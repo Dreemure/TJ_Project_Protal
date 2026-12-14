@@ -36,6 +36,7 @@ import iconRight from '@/assets/icon_right.png'
 import iconWrong from '@/assets/icon_wrong.png'
 import { usePageSeo } from '@/composables/usePageSeo'
 import Empty from '@/components/Empty.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { sanitizeHtml } from '@/utils/sanitizeHtml'
 import { useUserStore } from '@/stores/user'
 import { timeFormat, upperAlpha } from '@/utils/tool'
@@ -222,7 +223,7 @@ const answerChange = (type: unknown, val: unknown): string => {
         </div>
       </div>
 
-      <div v-if="loading" class="py-40px text-center ft-14 text-ink-3">数据加载中…</div>
+      <SkeletonList v-if="loading" variant="detail" :count="3" />
 
       <template v-else-if="details.length > 0">
         <!-- 答题卡 -->

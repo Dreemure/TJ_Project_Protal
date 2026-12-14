@@ -190,7 +190,7 @@ watch(
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 /* 面板展开 / 收起：轻微下移 + 淡入 */
 .lang-panel-enter-active,
 .lang-panel-leave-active {
