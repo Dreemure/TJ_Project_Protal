@@ -27,12 +27,12 @@ import { useBoolean, useRequest } from 'vue-hooks-plus'
 import Checkbox from 'primevue/checkbox'
 import RadioButton from 'primevue/radiobutton'
 import Skeleton from 'primevue/skeleton'
-import Textarea from 'primevue/textarea'
 
-import { getSubject, postSubject } from '@/api/subject'
+import { EXAM_RECORD_STATUS, getSubject, postSubject } from '@/api/subject'
 import { unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
 import Empty from '@/components/Empty.vue'
+import RichTextEditor from '@/components/RichTextEditor.vue'
 import { sanitizeHtml } from '@/utils/sanitizeHtml'
 import type {
   AnswerValue,
@@ -184,16 +184,32 @@ const postSubjectHandle = async (): Promise<void> => {
     questionType: item.type,
   }))
 
+  const oversized = examDetails.find((item) => item.questionType === 5 && item.answer.length > 2000)
+  if (oversized) {
+    getToast()?.add({
+      severity: 'warn',
+      summary: '主观题内容过长',
+      detail: '单道主观题内容（含富文本格式）请控制在 2000 字符以内',
+      life: 4000,
+    })
+    return
+  }
+
   try {
     // 交卷入参就是后端契约的 { id, examDetails }（id 是取题时拿到的 examId）
     const res = await postSubject({ examDetails, id: examId.value })
     if (res?.code === 200) {
       markSubmitted()
+      const result = res.data
+      const isPending = result?.status === EXAM_RECORD_STATUS.PENDING_REVIEW
+      const detail = isPending
+        ? `含 ${result.pendingSubjectiveCount ?? 1} 道主观题待老师人工批阅，当前客观题得分 ${result.score ?? 0} 分，批阅完成后将通过站内信通知`
+        : '答案提交成功, 请前往个人中心查看'
       getToast()?.add({
-        severity: 'success',
-        summary: '提示',
-        detail: '答案提交成功, 请前往个人中心查看',
-        life: 3000,
+        severity: isPending ? 'info' : 'success',
+        summary: isPending ? '答卷已提交，等待人工批阅' : '提示',
+        detail,
+        life: isPending ? 5000 : 3000,
       })
       // tp = '9'：告诉页面回到视频
       emit('playHadle', { tp: '9' })
@@ -319,15 +335,13 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- 5 主观题 -->
+          <!-- 5 主观题：使用 AiEditor 富文本编辑器（考试模式关闭内置 AI 写作） -->
           <div v-else-if="item.type === 5">
-            <Textarea
+            <RichTextEditor
               :model-value="typeof item.answers === 'string' ? item.answers : ''"
-              :rows="5"
-              :maxlength="200"
-              placeholder="请输入正确答案"
-              class="w-full"
-              @update:model-value="(value) => (item.answers = value ?? '')"
+              :min-height="220"
+              placeholder="请输入你的作答内容（支持富文本与代码块，提交后由老师人工批阅）"
+              @update:model-value="(value) => (item.answers = value)"
             />
           </div>
         </div>

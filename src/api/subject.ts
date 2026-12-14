@@ -99,12 +99,34 @@ export interface SubmitExamParams {
   examDetails: ExamAnswerDetail[]
 }
 
+/**
+ * 考试记录批阅状态（对应后端 `ExamConstants.RECORD_STATUS_*`）：
+ *   - 0 作答中
+ *   - 1 已出分（纯客观题，交卷即出最终成绩）
+ *   - 2 待批阅（含主观题，等待老师人工打分）
+ *   - 3 已批阅（主观题已人工批阅并重算最终成绩）
+ */
+export const EXAM_RECORD_STATUS = {
+  IN_PROGRESS: 0,
+  GRADED: 1,
+  PENDING_REVIEW: 2,
+  REVIEWED: 3,
+} as const
+
+export type ExamRecordStatus = (typeof EXAM_RECORD_STATUS)[keyof typeof EXAM_RECORD_STATUS]
+
 /** 提交答卷返回 */
 export interface SubmitExamResult {
-  /** 本次得分 */
+  /** 本次得分（含主观题待批阅时为客观题得分） */
   score: number
-  /** 是否通过 */
-  passed: boolean
+  /** 试卷总分 */
+  totalScore?: number
+  /** 是否通过；含主观题待人工批阅时为 null */
+  passed: boolean | null
+  /** 批阅状态：1 已出分，2 待批阅，3 已批阅 */
+  status?: ExamRecordStatus
+  /** 待人工批阅的主观题数量 */
+  pendingSubjectiveCount?: number
 }
 
 /**
@@ -137,8 +159,12 @@ export interface ExamRecordVO {
   score: number
   /** 总分 */
   totalScore: number
-  /** 是否通过 */
-  passed: boolean
+  /** 是否通过；待人工批阅时为 null */
+  passed: boolean | null
+  /** 批阅状态：1 已出分，2 待批阅，3 已批阅 */
+  status?: ExamRecordStatus
+  /** 批阅完成时间（仅经过人工批阅的记录有值） */
+  reviewTime?: string | null
   /** 用时，单位秒 */
   duration: number
   /** 交卷时间 */
@@ -153,6 +179,8 @@ export interface ExamRecordVO {
  * 字段名与后端 `ExamRecordDetailItemVO` 一一对应。
  */
 export interface ExamRecordDetailItem {
+  /** 作答明细 id */
+  id?: Id
   questionId: Id
   /** 题干快照 */
   questionName: string
@@ -173,8 +201,12 @@ export interface ExamRecordDetailItem {
   analysis: string
   /** 本题得分 */
   score: number
-  /** 本题是否答对 */
-  isCorrect: boolean
+  /** 本题满分快照 */
+  maxScore?: number
+  /** 本题是否答对；主观题待人工批阅时为 null */
+  isCorrect: boolean | null
+  /** 老师批阅评语（仅主观题） */
+  reviewComment?: string | null
 }
 
 /** 考试记录详情 = 列表项 + 逐题作答明细 */

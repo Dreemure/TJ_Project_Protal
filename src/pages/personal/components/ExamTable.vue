@@ -14,6 +14,7 @@ import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import { useRouter } from 'vue-router'
 
+import { EXAM_RECORD_STATUS } from '@/api/subject'
 import type { ExamItem } from '../types/myExam'
 
 /** 考试行 = 后端 `ExamRecordVO`（字段全部可选，缺字段时模板按 -- / 0 渲染） */
@@ -36,6 +37,26 @@ const row = (value: unknown): ExamRow => value as ExamRow
 const commitTimeOf = (value: ExamRow): string => value.commitTime || '--'
 /** 类型：后端 `examType` 1 练习 / 2 考试 */
 const typeOf = (value: ExamRow): string => (value.examType === 1 ? '练习' : '考试')
+
+/** 批阅状态展示文案与颜色 */
+const reviewStatusOf = (value: ExamRow): { label: string; cls: string } => {
+  if (value.status === EXAM_RECORD_STATUS.PENDING_REVIEW) {
+    return { label: '待批阅', cls: 'bg-[#FFF7E6] text-[#D97706]' }
+  }
+  if (value.status === EXAM_RECORD_STATUS.REVIEWED) {
+    return { label: '已批阅', cls: 'bg-[#ECFDF5] text-success' }
+  }
+  return { label: '已出分', cls: 'bg-surface-3 text-ink-2' }
+}
+
+/** 分数展示：待批阅时标明当前仅含客观题得分 */
+const scoreTextOf = (value: ExamRow): string => {
+  const score = value.score ?? 0
+  if (value.status === EXAM_RECORD_STATUS.PENDING_REVIEW) {
+    return `${score}（客观题）`
+  }
+  return value.totalScore !== undefined ? `${score} / ${value.totalScore}` : String(score)
+}
 
 /** id 可用性判断：id 是 `Id`（可能是雪花号字符串），运行时仍可能给空串 / null */
 const hasId = (id: unknown): boolean => id !== undefined && id !== null && id !== ''
@@ -76,14 +97,24 @@ const goDetails = (value: ExamRow): void => {
           <div>{{ commitTimeOf(row(cell)) }}</div>
         </template>
       </Column>
-      <Column header="类型" style="width: 100px">
+      <Column header="类型" style="width: 90px">
         <template #body="{ data: cell }">
           <div>{{ typeOf(row(cell)) }}</div>
         </template>
       </Column>
-      <Column header="分数" style="width: 80px">
+      <Column header="批阅状态" style="width: 100px">
         <template #body="{ data: cell }">
-          <div>{{ row(cell).score ?? 0 }}</div>
+          <span
+            class="inline-block rounded-2px px-8px py-2px ft-12"
+            :class="reviewStatusOf(row(cell)).cls"
+          >
+            {{ reviewStatusOf(row(cell)).label }}
+          </span>
+        </template>
+      </Column>
+      <Column header="分数" style="width: 120px">
+        <template #body="{ data: cell }">
+          <div>{{ scoreTextOf(row(cell)) }}</div>
         </template>
       </Column>
       <Column header="操作" style="width: 100px">
@@ -104,7 +135,16 @@ const goDetails = (value: ExamRow): void => {
         <div class="ft-cl-des">章节：{{ item.sectionName || '--' }}</div>
         <div class="ft-cl-des">考试时间：{{ commitTimeOf(item) }}</div>
         <div class="ft-cl-des">类型：{{ typeOf(item) }}</div>
-        <div class="ft-cl-des">分数：{{ item.score ?? 0 }}</div>
+        <div class="ft-cl-des">
+          批阅状态：
+          <span
+            class="inline-block rounded-2px px-6px py-1px ft-12"
+            :class="reviewStatusOf(item).cls"
+          >
+            {{ reviewStatusOf(item).label }}
+          </span>
+        </div>
+        <div class="ft-cl-des">分数：{{ scoreTextOf(item) }}</div>
         <div class="font-bt1 mt-8px" @click="goDetails(item)">查看</div>
       </div>
     </div>

@@ -131,11 +131,12 @@ const TYPE_CLASS: Record<MessageType, string> = {
  * 业务类型 → 跳转落点。
  *
  * 取值来自后端 `user_inbox.biz_type`（`UserInboxDTO#bizType`），与后端 SDK 的
- * `InboxJumpType` 是一份契约（`QA` / `COURSE` / `LEARNING`），落点与各页面的 query 契约对齐：
+ * `InboxJumpType` 是一份契约（`QA` / `COURSE` / `LEARNING` / `EXAM`），落点与各页面的 query 契约对齐：
  *   - `QA`       → `/ask/askDetails?id=<问题id>`（askDetails.vue 读 `query.id` 当问题 id）；
  *   - `COURSE`   → `/classDetails?id=<课程id>`（classDetails/index.vue 读 `query.id` 当课程 id）；
  *   - `LEARNING` → `/learning?id=<课程id>&sectionId=<小节id>`（learning/index.vue 读 `query.id`
- *                  当课程 id、`query.sectionId` 当小节；小节为空时它回退到"最近学习的小节"）。
+ *                  当课程 id、`query.sectionId` 当小节；小节为空时它回退到"最近学习的小节"）；
+ *   - `EXAM`     → `/personal/myExamDetails?id=<考试记录id>`（主观题人工批阅完成通知落点）。
  *
  * ⚠️ **`NOTE` 依然不映射，而且不需要前端补这条映射**：笔记没有独立路由，而 `/learning?id=`
  *    读的是**课程 id** —— 笔记通知自带的 id 是笔记 id，直接映射 NOTE 就会落到「另一个课程」，
@@ -151,6 +152,7 @@ const BIZ_ROUTE: Record<string, string> = {
   QA: '/ask/askDetails',
   COURSE: '/classDetails',
   LEARNING: '/learning',
+  EXAM: '/personal/myExamDetails',
 }
 
 /**

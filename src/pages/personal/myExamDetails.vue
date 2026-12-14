@@ -29,6 +29,7 @@ import { useRequest } from 'vue-hooks-plus'
 
 import { getExamDetails } from '@/api/class'
 import type { ExamRecordDetailVO } from '@/api/class'
+import { EXAM_RECORD_STATUS } from '@/api/subject'
 import { unwrapData } from '@/api/types'
 import type { Id } from '@/api/types'
 import iconRight from '@/assets/icon_right.png'
@@ -91,15 +92,40 @@ const str = (value: unknown): string => {
   return value === undefined || value === null ? '' : String(value)
 }
 
-const courseName = computed(() => str(route.query.courseName))
-const sectionName = computed(() => str(route.query.sectionName))
-const commitTime = computed(() => str(route.query.commitTime))
-const score = computed(() => str(route.query.score) || '0')
+// 详情接口返回的数据始终最新（支持从消息中心仅带 ?id= 跳转，也能反映老师刚刚提交的批阅成绩），
+// 仅在接口尚未返回时回退到 route.query
+const courseName = computed(() => data.value?.courseName || str(route.query.courseName))
+const sectionName = computed(
+  () => data.value?.sectionName || data.value?.examName || str(route.query.sectionName),
+)
+const commitTime = computed(() => data.value?.commitTime || str(route.query.commitTime))
+const score = computed(() =>
+  data.value?.score !== undefined && data.value?.score !== null
+    ? String(data.value.score)
+    : str(route.query.score) || '0',
+)
 const durationText = computed(() => {
-  const duration = str(route.query.duration)
+  const duration =
+    data.value?.duration !== undefined && data.value?.duration !== null
+      ? String(data.value.duration)
+      : str(route.query.duration)
   return duration ? timeFormat(duration) : '00 : 00 : 00'
 })
 const studentName = computed(() => store.userInfo.name ?? store.userInfo.username ?? '')
+const isPendingReview = computed(() => data.value?.status === EXAM_RECORD_STATUS.PENDING_REVIEW)
+const isReviewed = computed(() => data.value?.status === EXAM_RECORD_STATUS.REVIEWED)
+const reviewTime = computed(() => data.value?.reviewTime || '')
+
+const isSubjective = (item: ExamDetailItem): boolean => Number(item.questionType) === 5
+const isItemPending = (item: ExamDetailItem): boolean =>
+  isSubjective(item) && (item.isCorrect === null || item.isCorrect === undefined)
+
+/** 答题卡圆点配色：待批阅=琥珀色，正确=绿，已答错=红，未作答=灰 */
+const cardCellClass = (item: ExamDetailItem): string => {
+  if (isItemPending(item)) return 'bg-[#F59E0B]'
+  if (item.isCorrect) return 'bg-success'
+  return item.answer ? 'bg-danger' : 'bg-dim-1'
+}
 
 /** 总分：优先用详情接口的 `totalScore`，缺失时按逐题得分累加 */
 const total = computed<number>(
@@ -131,7 +157,35 @@ const answerChange = (type: unknown, val: unknown): string => {
     <div class="mb-20px rounded-8px bg-white px-30px pt-20px pb-30px max-md:(px-15px pb-20px)">
       <BreadCrumb title="我的考试" current="考试批阅" />
 
-      <div class="mb-20px ft-20 ft-wt-600">考试批阅</div>
+      <div class="mb-20px flex flex-wrap items-center gap-12px">
+        <span class="ft-20 ft-wt-600">考试批阅</span>
+        <span
+          v-if="isPendingReview"
+          class="rounded-4px bg-[#FFF7E6] px-10px py-3px ft-12 text-[#D97706]"
+        >
+          主观题待人工批阅
+        </span>
+        <span
+          v-else-if="isReviewed"
+          class="rounded-4px bg-[#ECFDF5] px-10px py-3px ft-12 text-success"
+        >
+          已人工批阅{{ reviewTime ? `（${reviewTime}）` : '' }}
+        </span>
+        <span
+          v-if="!isPendingReview && data?.passed !== null && data?.passed !== undefined"
+          class="rounded-4px px-10px py-3px ft-12"
+          :class="data.passed ? 'bg-[#ECFDF5] text-success' : 'bg-danger-soft text-danger'"
+        >
+          {{ data.passed ? '已通过' : '未通过' }}
+        </span>
+      </div>
+
+      <div
+        v-if="isPendingReview"
+        class="mb-20px rounded-4px border border-solid border-[#FDE68A] bg-[#FFFBEB] px-16px py-12px ft-14 text-[#B45309]"
+      >
+        本试卷包含主观题，正在等待老师人工批阅；当前展示的分数仅含客观题，批阅完成后会重算最终总分并通过站内信通知您。
+      </div>
 
       <!-- 顶部信息表 -->
       <div class="border-l border-t border-solid border-ink-5">
@@ -160,7 +214,10 @@ const answerChange = (type: unknown, val: unknown): string => {
           </div>
           <div class="flex-1 border-b border-r border-solid border-ink-5 p-20px max-md:p-10px">
             <div class="marg-bt-10 ft-wt-600 ft-cl-1">总 分 数</div>
-            <div class="ft-14">{{ score }} / {{ total }}</div>
+            <div class="ft-14">
+              {{ score }} / {{ total }}
+              <span v-if="isPendingReview" class="ml-6px ft-12 text-[#D97706]">（仅客观题）</span>
+            </div>
           </div>
         </div>
       </div>
@@ -175,7 +232,7 @@ const answerChange = (type: unknown, val: unknown): string => {
             v-for="(item, index) in details"
             :key="item.questionId ?? index"
             class="marg-rt-10 marg-bt-10 inline-block h-22px w-22px rounded-2px text-center ft-14 leading-22px text-white"
-            :class="item.isCorrect ? 'bg-success' : item.answer ? 'bg-danger' : 'bg-dim-1'"
+            :class="cardCellClass(item)"
           >
             {{ index + 1 }}
           </span>
@@ -184,14 +241,22 @@ const answerChange = (type: unknown, val: unknown): string => {
         <!-- 题目列表 -->
         <div>
           <div v-for="(item, index) in details" :key="item.questionId ?? index" class="marg-bt-40">
-            <div class="mt-20px mb-10px flex">
+            <div class="mt-20px mb-10px flex items-start">
+              <span
+                v-if="isItemPending(item)"
+                class="mr-16px mt-2px inline-flex h-28px shrink-0 items-center rounded-4px bg-[#FFF7E6] px-8px ft-12 ft-wt-600 text-[#D97706]"
+              >
+                待批阅
+              </span>
               <img
+                v-else
                 :src="item.isCorrect ? iconRight : iconWrong"
                 alt=""
                 class="mr-25px h-32px w-32px shrink-0"
               />
               <div class="ft-20 leading-32px">
                 {{ index + 1 }}. <span v-html="sanitizeHtml(item.questionName)" />
+                <span v-if="isSubjective(item)" class="ml-8px ft-14 text-ink-3">（主观题）</span>
               </div>
             </div>
 
@@ -208,12 +273,37 @@ const answerChange = (type: unknown, val: unknown): string => {
             >
               <div class="marg-bt-20 flex flex-wrap gap-x-40px gap-y-6px">
                 <div class="ft-wt-600">
-                  你的答案：{{ answerChange(item.questionType, item.answer) }}
+                  <span>你的答案：</span>
+                  <div
+                    v-if="isSubjective(item) && item.answer"
+                    class="mt-6px font-normal"
+                    v-html="sanitizeHtml(item.answer)"
+                  />
+                  <span v-else>{{ answerChange(item.questionType, item.answer) || '未作答' }}</span>
                 </div>
-                <div class="ft-wt-600 text-success">
-                  正确答案：{{ answerChange(item.questionType, item.correctAnswer) }}
+                <div v-if="item.correctAnswer" class="ft-wt-600 text-success">
+                  <span>{{ isSubjective(item) ? '参考答案' : '正确答案' }}：</span>
+                  <div
+                    v-if="isSubjective(item)"
+                    class="mt-6px font-normal"
+                    v-html="sanitizeHtml(item.correctAnswer)"
+                  />
+                  <span v-else>{{ answerChange(item.questionType, item.correctAnswer) }}</span>
                 </div>
-                <div>得分：{{ item.score ?? 0 }}</div>
+                <div v-if="isItemPending(item)" class="ft-wt-600 text-[#D97706]">
+                  得分：待老师人工批阅（满分 {{ item.maxScore ?? 0 }} 分）
+                </div>
+                <div v-else>
+                  得分：{{ item.score ?? 0
+                  }}<template v-if="item.maxScore"> / {{ item.maxScore }} 分</template>
+                </div>
+              </div>
+              <div
+                v-if="item.reviewComment"
+                class="marg-bt-10 flex rounded-4px bg-white px-12px py-8px text-ink"
+              >
+                <span class="shrink-0 ft-wt-600 text-main">老师评语：</span>
+                <span class="whitespace-pre-wrap">{{ item.reviewComment }}</span>
               </div>
               <div v-if="item.analysis" class="flex">
                 <span class="shrink-0">答案解析：</span>

@@ -31,7 +31,7 @@ import RadioButtonGroup from 'primevue/radiobuttongroup'
 import { computed, reactive, ref } from 'vue'
 import { useBoolean } from 'vue-hooks-plus'
 
-import { getUserInfo, updatePhone, updateUserInfo } from '@/api/user'
+import { getUserInfo, unbindEmail, updateEmail, updatePhone, updateUserInfo } from '@/api/user'
 import avatarPlaceholder from '@/assets/icon_touxiang.png'
 import { usePageSeo } from '@/composables/usePageSeo'
 import TableSwitchBar from '@/components/TableSwitchBar.vue'
@@ -87,11 +87,12 @@ const phoneText = computed(() => {
   if (!phone) return '未绑定'
   return phone.length === 11 ? `${phone.slice(0, 3)}****${phone.slice(7)}` : phone
 })
+const hasEmail = computed(() => Boolean(store.userInfo.email && store.userInfo.email.trim()))
 const emailText = computed(() => store.userInfo.email || '未绑定')
 
-/** 登录密码 / 绑定邮箱的修改入口：后端没有对应接口，先给出说明性提示 */
+/** 登录密码修改入口：当前可在「基本信息」里同时修改密码，安全设置暂留提示 */
 const notImplemented = (): void => {
-  getToast()?.add({ severity: 'info', summary: '功能暂未实现, 请耐心等待！', life: 3000 })
+  getToast()?.add({ severity: 'info', summary: '请在「基本信息」标签页修改登录密码', life: 3000 })
 }
 
 // ---------------- 修改绑定手机号 ----------------
@@ -156,6 +157,81 @@ const submitPhone = async (): Promise<void> => {
     }
   } catch {
     // 拦截器已统一提示（号码被占用等业务错误也走这里）
+  }
+}
+
+// ---------------- 绑定 / 修改 / 解绑邮箱 ----------------
+/** 与后端 `RegexConstants.EMAIL_PATTERN` 一致 */
+const EMAIL_PATTERN = /^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
+
+const [emailDialog, { setTrue: openEmailDialog, setFalse: closeEmailDialog }] = useBoolean(false)
+const newEmail = ref('')
+const emailSubmitting = ref(false)
+
+const openEmailEdit = (): void => {
+  newEmail.value = store.userInfo.email ?? ''
+  openEmailDialog()
+}
+
+const submitEmail = async (): Promise<void> => {
+  const email = newEmail.value.trim()
+  if (!email) {
+    getToast()?.add({ severity: 'warn', summary: '请输入邮箱地址', life: 3000 })
+    return
+  }
+  if (!EMAIL_PATTERN.test(email)) {
+    getToast()?.add({ severity: 'warn', summary: '邮箱格式不正确', life: 3000 })
+    return
+  }
+  if (email.toLowerCase() === (store.userInfo.email ?? '').trim().toLowerCase()) {
+    getToast()?.add({ severity: 'warn', summary: '新邮箱与当前绑定的一致', life: 3000 })
+    return
+  }
+  if (emailSubmitting.value) return
+  emailSubmitting.value = true
+  try {
+    const res = await updateEmail(email)
+    if (res?.code === 200) {
+      getToast()?.add({
+        severity: 'success',
+        summary: hasEmail.value ? '邮箱修改成功' : '邮箱绑定成功',
+        life: 3000,
+      })
+      closeEmailDialog()
+      await refreshUserInfo()
+    }
+  } catch {
+    // 拦截器已统一提示
+  } finally {
+    emailSubmitting.value = false
+  }
+}
+
+const [unbindEmailDialog, { setTrue: openUnbindEmailDialog, setFalse: closeUnbindEmailDialog }] =
+  useBoolean(false)
+const unbindPassword = ref('')
+const unbindingEmail = ref(false)
+
+const openUnbindEmail = (): void => {
+  unbindPassword.value = ''
+  openUnbindEmailDialog()
+}
+
+const submitUnbindEmail = async (): Promise<void> => {
+  if (unbindingEmail.value) return
+  unbindingEmail.value = true
+  try {
+    const pwd = unbindPassword.value.trim()
+    const res = await unbindEmail(pwd || undefined)
+    if (res?.code === 200) {
+      getToast()?.add({ severity: 'success', summary: '邮箱已解绑', life: 3000 })
+      closeUnbindEmailDialog()
+      await refreshUserInfo()
+    }
+  } catch {
+    // 拦截器已统一提示（如密码不正确）
+  } finally {
+    unbindingEmail.value = false
   }
 }
 
@@ -373,14 +449,25 @@ const updateUserInfoHandle = async (): Promise<void> => {
         </div>
         <div class="security-setting-row">
           <div><span class="marg-rt-10">绑定邮箱</span> 已绑定邮箱：{{ emailText }}</div>
-          <button
-            type="button"
-            class="security-setting-action font-bt"
-            aria-label="解绑邮箱"
-            @click="notImplemented"
-          >
-            去解绑
-          </button>
+          <div class="flex items-center gap-10px">
+            <button
+              type="button"
+              class="security-setting-action font-bt"
+              :aria-label="hasEmail ? '修改绑定邮箱' : '绑定邮箱'"
+              @click="openEmailEdit"
+            >
+              {{ hasEmail ? '修改' : '去绑定' }}
+            </button>
+            <button
+              v-if="hasEmail"
+              type="button"
+              class="security-setting-action text-danger! font-bt"
+              aria-label="解绑邮箱"
+              @click="openUnbindEmail"
+            >
+              去解绑
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -414,6 +501,82 @@ const updateUserInfoHandle = async (): Promise<void> => {
             取消
           </span>
           <span class="bt bt-round text-14px! leading-28px!" @click="submitPhone">确定</span>
+        </div>
+      </template>
+    </Dialog>
+
+    <!-- 绑定 / 修改邮箱 -->
+    <Dialog
+      :visible="emailDialog"
+      modal
+      :draggable="false"
+      :header="hasEmail ? '修改绑定邮箱' : '绑定邮箱'"
+      :style="{ width: '420px' }"
+      @update:visible="closeEmailDialog"
+    >
+      <div class="ft-14 text-dim-1">
+        <p v-if="hasEmail" class="mb-12px">当前绑定：{{ emailText }}</p>
+        <InputText
+          v-model="newEmail"
+          type="email"
+          :maxlength="128"
+          placeholder="请输入邮箱地址，例如 student@example.com"
+          class="w-full"
+          @keyup.enter="submitEmail"
+        />
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-10px">
+          <span class="bt bt-round bg-ink-7! text-14px! leading-28px!" @click="closeEmailDialog">
+            取消
+          </span>
+          <span
+            class="bt bt-round text-14px! leading-28px!"
+            :class="{ 'bt-dis': emailSubmitting }"
+            @click="submitEmail"
+          >
+            {{ emailSubmitting ? '提交中…' : '确定' }}
+          </span>
+        </div>
+      </template>
+    </Dialog>
+
+    <!-- 解绑邮箱确认（可选填写当前密码做二次身份校验） -->
+    <Dialog
+      :visible="unbindEmailDialog"
+      modal
+      :draggable="false"
+      header="解绑邮箱"
+      :style="{ width: '420px' }"
+      @update:visible="closeUnbindEmailDialog"
+    >
+      <div class="ft-14 text-dim-1">
+        <p class="mb-12px">
+          确定要解绑当前邮箱 <strong class="text-ink">{{ emailText }}</strong> 吗？
+        </p>
+        <InputText
+          v-model="unbindPassword"
+          type="password"
+          placeholder="请输入当前登录密码（可选，填写将做密码校验）"
+          class="w-full"
+          @keyup.enter="submitUnbindEmail"
+        />
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-10px">
+          <span
+            class="bt bt-round bg-ink-7! text-14px! leading-28px!"
+            @click="closeUnbindEmailDialog"
+          >
+            取消
+          </span>
+          <span
+            class="bt bt-round text-14px! leading-28px!"
+            :class="{ 'bt-dis': unbindingEmail }"
+            @click="submitUnbindEmail"
+          >
+            {{ unbindingEmail ? '解绑中…' : '确认解绑' }}
+          </span>
         </div>
       </template>
     </Dialog>

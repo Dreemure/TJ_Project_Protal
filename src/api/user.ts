@@ -229,6 +229,30 @@ export const updatePhone = (cellPhone: string): Promise<ApiResponse<null>> =>
     data: { cellPhone },
   })
 
+/**
+ * 绑定或修改当前登录用户的邮箱。
+ *
+ * 对应后端 `PUT /user/v2/users/email`（`UpdateEmailDTO`），后端自动 AES-256-GCM 加密落库。
+ */
+export const updateEmail = (email: string): Promise<ApiResponse<null>> =>
+  request({
+    url: `${USER_API_PREFIX}/v2/users/email`,
+    method: 'put',
+    data: { email },
+  })
+
+/**
+ * 解绑当前登录用户的邮箱（幂等）。
+ *
+ * 对应后端 `DELETE /user/v2/users/email`；传入 `password` 时后端会校验当前密码作二次确认。
+ */
+export const unbindEmail = (password?: string): Promise<ApiResponse<null>> =>
+  request({
+    url: `${USER_API_PREFIX}/v2/users/email`,
+    method: 'delete',
+    data: password ? { password } : undefined,
+  })
+
 /** 退出登录（会清掉服务端 refresh token 与 Cookie） */
 export const userLogout = (): Promise<ApiResponse<null>> =>
   request({
