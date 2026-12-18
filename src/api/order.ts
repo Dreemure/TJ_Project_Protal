@@ -168,6 +168,12 @@ export interface PlaceOrderDTO {
   couponIds?: Id[]
   /** 预下单生成的订单 id */
   orderId: Id
+  /**
+   * 下单请求号（客户端幂等键）。
+   * 同一次下单的重试（连点、超时重试、刷新重进）必须带同一个值：
+   * 后端按 (user_id, request_id) 唯一索引回放原单，不会重复落库。不传时后端退回按 orderId 幂等。
+   */
+  requestId?: string
 }
 
 /** 下单 / 报名结果，对应后端 `PlaceOrderResultVO` */

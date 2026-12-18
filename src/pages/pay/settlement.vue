@@ -30,6 +30,7 @@ import type { Id } from '@/api/types'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { getToast } from '@/utils/primevue-feedback'
 import { amountConversion } from '@/utils/tool'
+import { clearOrderRequestId, getOrderRequestId } from '@/utils/order-request-id'
 
 const route = useRoute()
 const router = useRouter()
@@ -183,6 +184,14 @@ const price = computed<string>(() => {
   return amountConversion(Math.max(total - discountAmount.value, 0))
 })
 
+/**
+ * 本次结算的幂等请求号：按当前课程列表固定一个值（同一批课程的重试 / 刷新沿用同一个号）。
+ * 下单成功后才清掉；失败或超时保留，重试时后端凭它回放原单，不会重复下单。
+ */
+const orderRequestId = computed<string>(() =>
+  courseIds.value.length ? getOrderRequestId(courseIds.value) : '',
+)
+
 // 优惠券列表变化后，清掉已经不在列表里的选中值，避免金额与展示不一致
 watch(coupons, (list) => {
   if (couponIds.value && !list.some((item) => item.ids === couponIds.value)) {
@@ -213,10 +222,13 @@ const orderHandle = async (): Promise<void> => {
 
   submitting.value = true
   try {
+    const courseIdsForOrder = orderInfo.value.courses.map((course) => course.courseId)
     const res = await setOrder({
-      courseIds: orderInfo.value.courses.map((course) => course.courseId),
+      courseIds: courseIdsForOrder,
       // 下单必须回传预下单生成的 orderId（后端 `PlaceOrderDTO#orderId` 必填），否则优惠券关联不上
       orderId: orderInfo.value.orderId,
+      // 幂等键：同一次结算的重试带同一个请求号，后端回放原单
+      requestId: orderRequestId.value || undefined,
       // 券 id 可能是雪花号：拆分后原样提交，不要 Number()（会截断成另一张券）
       couponIds: couponIds.value
         .split(',')
@@ -226,6 +238,8 @@ const orderHandle = async (): Promise<void> => {
 
     const orderId = res?.data?.orderId
     if (orderId) {
+      // 只有下单成功才清请求号；失败/超时保留，重试沿用同一个号
+      clearOrderRequestId(courseIdsForOrder)
       router.push({ path: '/pay/payment', query: { orderId: String(orderId) } })
     }
   } catch {
